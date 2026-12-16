@@ -212,23 +212,35 @@ class Consolidation:
                              "Ledger balance used as given; difference reported for the entity to investigate.")
         # intercompany file vs trial balances
         self.ic_docs = load_intercompany(self.data / "intercompany.csv", set(self.entities), self.log)
-        expected = defaultdict(Decimal)
+        # Each entity's intercompany accounts must equal the documents it recorded. If not, the
+        # file and the ledger disagree about what happened, and every intercompany step after this
+        # (in-transit items, retranslation, elimination) would rest on one of them being wrong.
+        expected, docs_for = defaultdict(Decimal), defaultdict(list)
         for doc in self.ic_docs:
-            for ent, (booked, _ccy, _src) in doc.recorded_by.items():
+            for ent, (booked, ccy, src_row) in doc.recorded_by.items():
                 t = doc.ic_type
-                if ent == doc.issuer:
-                    expected[(ent, t.seller_bs)] += booked
-                    expected[(ent, t.seller_pl)] -= booked
-                else:
-                    expected[(ent, t.buyer_bs)] -= booked
-                    expected[(ent, t.buyer_pl)] += booked
+                sign_bs, sign_pl = (1, -1) if ent == doc.issuer else (-1, 1)
+                bs, pl = (t.seller_bs, t.seller_pl) if ent == doc.issuer else (t.buyer_bs, t.buyer_pl)
+                for account, sign in ((bs, sign_bs), (pl, sign_pl)):
+                    expected[(ent, account)] += sign * booked
+                    docs_for[(ent, account)].append(f"{doc.doc_ref} {ccy} {booked:,.2f} ({src_row})")
+        conflicts = []
         for (ent, account), exp in sorted(expected.items()):
             tb = self._balance(ent, account)
-            if tb != exp:
-                self.log.add("IC_FILE_VS_TB", "intercompany.csv", None, tb - exp,
-                             self.entities[ent].currency,
-                             f"{ent} account {account}: trial balance {tb} vs intercompany file {exp}",
-                             "flagged", "Trial balance used; difference reported.")
+            if tb == exp:
+                continue
+            e = self.entities[ent]
+            rows = ", ".join(l.sources[0] for l in self.lines[ent] if l.account == account) or "no row"
+            msg = (f"intercompany.csv disagrees with {e.tb_file}: {ent} account {account} "
+                   f"{self.coa[account].name} is {e.currency} {abs(tb):,.2f} in the ledger ({rows}), but the "
+                   f"documents {ent} recorded total {e.currency} {abs(exp):,.2f}: "
+                   f"{'; '.join(docs_for[(ent, account)])}. Difference {e.currency} {abs(tb - exp):,.2f}.")
+            conflicts.append(msg)
+            self.log.add("IC_FILE_VS_TB", "intercompany.csv", None, tb - exp, e.currency, msg, "blocked",
+                         "Run halted: intercompany items cannot be resolved while the file and the ledger "
+                         "disagree. Correct whichever is wrong and rerun.")
+        if conflicts:
+            raise PipelineHalt(" | ".join(conflicts))
 
     # --------------------------------------------------------------- 4 journals
     def post_journals(self):

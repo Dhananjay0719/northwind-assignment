@@ -173,6 +173,28 @@ class TestAcquisitionInputs(unittest.TestCase):
         self.assertEqual(cf["goodwill_closing"], float(expected.quantize(Decimal("0.01"), ROUND_HALF_UP)))
 
 
+class TestIntercompanyVsLedgers(unittest.TestCase):
+    """Scenario S9: the intercompany file must agree with both trial balances."""
+
+    def test_file_disagreeing_with_us_ledger_halts_naming_the_conflict(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / "data"
+            shutil.copytree(ROOT / "data", data)
+            ic = data / "intercompany.csv"
+            ic.write_text(ic.read_text().replace("USD,10160.00,USD,10160.00", "USD,12000.00,USD,12000.00"),
+                          newline="")
+            code, cf, issues, report = consolidate(data=data)
+        self.assertEqual(code, 2)
+        self.assertIsNone(report)                         # stopped before validation: no symptom-level failure
+        msg = issues["issues"][-1]["description"]
+        self.assertIn("intercompany.csv disagrees with tb_us.csv", msg)
+        self.assertIn("1250 Intercompany receivables is USD 640,000.00 in the ledger (tb_us.csv:L4)", msg)
+        self.assertIn("total USD 641,840.00", msg)
+        self.assertIn("INV-US-2291 USD 12,000.00", msg)
+        self.assertNotIn("2150", msg)                     # the UK side agrees; it is not blamed
+        self.assertIsNone(cf["total_assets"]["value"])
+
+
 class TestFailClosed(unittest.TestCase):
     def test_failed_check_writes_no_statements_and_removes_stale_ones(self):
         from decimal import Decimal
