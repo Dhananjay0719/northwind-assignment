@@ -30,10 +30,10 @@ penny fails the run closed.
 
 ### b. A third, separate calculation: my own sketch
 
-Before this repository existed, I computed reference figures in an earlier, separate Claude
-Code session: the same session in which I analysed the data and wrote my clarifying
-questions. That session's transcript, in `transcripts/`, is the record of the sketch. The
-sketch was not recreated after the fact. Two judgment calls differ: the sketch posted JE-018 and JE-020, and the pipeline holds them
+Before this repository existed, I computed reference figures in a quick sketch of my own.
+The sketch script is not part of this repository and was not recreated after the fact. The
+figures are on record as I brought them into the session, before any pipeline code was written:
+`transcripts/2026-12-16-claude-code-session.txt`, lines 238–306. Two judgment calls differ: the sketch posted JE-018 and JE-020, and the pipeline holds them
 (`DECISIONS.md` 3). Every difference between the two is exactly the effect of those two
 journals (INR 4.95m of expense: 2.7m interest + 2.25m depreciation):
 
@@ -50,7 +50,9 @@ journals (INR 4.95m of expense: 2.7m interest + 2.25m depreciation):
 
 ### c. Hand checks before any code
 
-Done across both sessions in `transcripts/`.
+Done before any pipeline code was written. They are recorded in
+`transcripts/2026-12-16-claude-code-session.txt`: in the first analysis of the data, and in
+the checks I brought into the session (from line 238).
 
 - All three trial balances balance. India's monthly P&L adds up to its trial balance line by
   line.
