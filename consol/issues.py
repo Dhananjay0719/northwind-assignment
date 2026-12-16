@@ -1,0 +1,49 @@
+"""Issue register: every problem the pipeline finds, and what it did about it.
+
+Actions follow the brief: blocked (not used), assumed (used with a stated
+assumption) or flagged (used as given, reported for a human to look at).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from decimal import Decimal
+
+ACTIONS = {"blocked", "assumed", "flagged"}
+
+
+@dataclass
+class Issue:
+    code: str            # stable machine id, e.g. JOURNAL_UNBALANCED
+    file: str
+    line: int | None
+    amount: Decimal | None
+    currency: str | None
+    description: str
+    action: str
+    detail: str = ""
+
+    def __post_init__(self) -> None:
+        if self.action not in ACTIONS:
+            raise ValueError(f"unknown action {self.action!r}")
+
+    def to_json(self) -> dict:
+        d = asdict(self)
+        d["amount"] = None if self.amount is None else str(self.amount)
+        return d
+
+
+class IssueLog:
+    def __init__(self) -> None:
+        self.items: list[Issue] = []
+
+    def add(self, code: str, file: str, line: int | None, amount: Decimal | None,
+            currency: str | None, description: str, action: str, detail: str = "") -> Issue:
+        issue = Issue(code, file, line, amount, currency, description, action, detail)
+        self.items.append(issue)
+        return issue
+
+    def by_code(self, code: str) -> list[Issue]:
+        return [i for i in self.items if i.code == code]
+
+    def to_json(self) -> list[dict]:
+        return [{"id": f"ISS-{n:03d}", **i.to_json()} for n, i in enumerate(self.items, 1)]
