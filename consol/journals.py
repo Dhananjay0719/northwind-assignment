@@ -95,12 +95,14 @@ def validate_journals(path: Path, mappers: dict[str, Mapper], currencies: dict[s
                             line, ZERO, ZERO)
         results.append(res)
 
-        def block(status: str, code: str, why: str, action: str | None = None) -> None:
+        def block(status: str, code: str, why: str) -> None:
+            # A journal that does not post is "blocked" whoever decided it: the action records
+            # what happened to the amount, and the description records who decided and why.
             res.status = status
             res.reasons.append(why)
             log.add(code, FILE, line, res.total_debit, currencies.get(entity),
                     f"{jid} ({entity}, {res.date}) '{res.description}': {why}",
-                    action or "blocked",
+                    "blocked",
                     {"rejected": "Journal rejected; not posted.",
                      "held": "Journal held for review; not posted."}[status])
 
@@ -180,7 +182,7 @@ def validate_journals(path: Path, mappers: dict[str, Mapper], currencies: dict[s
             elif ovr["decision"] in ("hold", "reject"):
                 status = "held" if ovr["decision"] == "hold" else "rejected"
                 block(status, "JOURNAL_HUMAN_DECISION",
-                      f"{ovr['decision']} by {ovr['approved_by']}: {ovr['reason']}", "assumed")
+                      f"{ovr['decision']} by {ovr['approved_by']}: {ovr['reason']}")
                 continue
             elif ovr["decision"] == "post":
                 log.add("JOURNAL_HUMAN_DECISION", FILE, line, res.total_debit, currencies[entity],

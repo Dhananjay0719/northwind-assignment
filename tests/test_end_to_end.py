@@ -51,6 +51,11 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(ic["amount"], 20066.42)
         self.assertIn("remaining 0.00", ic["detail"])
 
+    def test_every_unposted_journal_is_blocked(self):
+        journal_issues = [i for i in self.issues["issues"] if i["code"].startswith("JOURNAL_")]
+        self.assertEqual(len(journal_issues), 7)       # 2 rejected + 5 held
+        self.assertEqual({i["action"] for i in journal_issues}, {"blocked"})
+
     def test_without_mapping_override_revenue_rises_180k(self):
         with tempfile.TemporaryDirectory() as d:
             ov = Path(d) / "overrides.toml"

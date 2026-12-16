@@ -2,9 +2,9 @@
   "bundle_id": "NWG-D0BC",
   "status": "completed",
   "summary": {
-    "assumed": 9,
+    "assumed": 7,
     "flagged": 4,
-    "blocked": 5
+    "blocked": 7
   },
   "issues": [
     {
@@ -114,7 +114,7 @@
       "amount": 2700000.0,
       "currency": "INR",
       "description": "JE-018 (IN, 2024-12-31) 'Accrue Q3 interest on SBI term loan': hold by Dhananjay Badoni: India 'Accrue Q3 interest on SBI term loan' (INR 2.7m, Oct-Dec). tb_in.csv already equals in_pl_monthly.csv, which shows finance costs of INR 3.328m for Oct-Dec (1.088m + 1.088m + 1.152m). Posting would likely double count. Held until India finance confirms the interest is not already booked.",
-      "action": "assumed",
+      "action": "blocked",
       "detail": "Journal held for review; not posted."
     },
     {
@@ -136,7 +136,7 @@
       "amount": 2250000.0,
       "currency": "INR",
       "description": "JE-020 (IN, 2024-12-31) 'December depreciation': hold by Dhananjay Badoni: India 'December depreciation' (INR 2.25m). in_pl_monthly.csv already has December depreciation of INR 3.24m and the TB ties to it. Posting would likely double count. Held until India finance confirms.",
-      "action": "assumed",
+      "action": "blocked",
       "detail": "Journal held for review; not posted."
     },
     {

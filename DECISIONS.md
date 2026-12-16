@@ -64,7 +64,8 @@ JE-019 duplicate of JE-014, JE-018 and JE-020 by human decision).
 depreciation, INR 2.25m). `tb_in.csv` already equals the monthly P&L, which already holds
 October–December finance costs and December depreciation. Posting either would probably
 count the cost twice. No rule can know that, so they are held by an override with the
-reason written down.
+reason written down. Like every journal that does not post, they appear in `issues.json` as
+**blocked**; the issue's detail records that a person made the decision.
 
 **Trade-off.** If India finance confirms the costs are not already booked, profit is
 overstated by GBP 45,921.86. That is one line in `overrides.toml` to change, and
@@ -178,6 +179,7 @@ done before any code, is what showed it was sound.
 | Duplicate journals | The later ID is held; the earlier posts |
 | Journal over-reversing a balance | Held (not rejected): it may be right with another entry |
 | Sub-ledger differences | Flagged, never adjusted: the ledger is the book of record |
+| Issue action labels | The action says what happened to the amount in the figures, whoever decided: **blocked** = kept out (every rejected or held journal, by rule or by a person); **assumed** = included on a stated assumption (a mapping override, an in-transit item, a human decision to post); **flagged** = included as given and reported. Who decided, and why, is in the issue's detail |
 | NCI share of translation difference | 20% of India's difference to NCI, 80% to the translation reserve |
 | Rounding | Half up, to 2 dp, on reported figures only; totals are rounded from full precision, not summed from rounded lines |
 | Sub-penny residues (opening equity file rounding; USD record of INR consideration) | Posted as explicit, labelled lines |

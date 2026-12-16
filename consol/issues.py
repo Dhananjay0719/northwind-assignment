@@ -1,7 +1,10 @@
 """Issue register: every problem the pipeline finds, and what it did about it.
 
-Actions follow the brief: blocked (not used), assumed (used with a stated
-assumption) or flagged (used as given, reported for a human to look at).
+Actions follow the brief, and say what happened to the amount in the figures,
+whoever made the decision (a rule or a person; the detail says which):
+  blocked - kept out of the figures (e.g. every rejected or held journal)
+  assumed - included on a stated assumption (e.g. a mapping override, an in-transit item)
+  flagged - included as given, reported for a human to look at
 """
 from __future__ import annotations
 
