@@ -1,6 +1,7 @@
 """The whole run on the real bundle, and how it responds to changed inputs."""
 import json
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -193,6 +194,14 @@ class TestIntercompanyVsLedgers(unittest.TestCase):
         self.assertIn("INV-US-2291 USD 12,000.00", msg)
         self.assertNotIn("2150", msg)                     # the UK side agrees; it is not blamed
         self.assertIsNone(cf["total_assets"]["value"])
+
+
+class TestPythonVersion(unittest.TestCase):
+    def test_old_python_gets_a_plain_message(self):
+        self.assertEqual(run.python_problem((3, 9, 6)),
+                         "Needs Python 3.11 or later, you're on 3.9. Run it with a newer python3 (see README).")
+        self.assertIsNone(run.python_problem((3, 11, 0)))
+        self.assertIsNone(run.python_problem(sys.version_info))
 
 
 class TestFailClosed(unittest.TestCase):

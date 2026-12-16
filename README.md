@@ -8,7 +8,11 @@ Pvt Ltd (INR, 80%, acquired 1 July 2024) into group statements in GBP for the ye
 
 ## Run it
 
-Requires Python 3.11 or later. No packages to install: standard library only.
+Requires **Python 3.11 or later**. No packages to install: standard library only.
+`run.py` checks the version first and, on an older Python, stops with a plain message such
+as "Needs Python 3.11 or later, you're on 3.9." (exit code 4). On macOS, `/usr/bin/python3`
+is often 3.9; use a newer `python3` (e.g. from python.org or Homebrew). Check with
+`python3 --version`.
 
 ```bash
 python3 run.py
@@ -23,6 +27,7 @@ nothing stale can be mistaken for a current result. Exit codes:
 | 1 | A validation check failed: **no statements are written** (fail closed). Only `issues.json`, `validation_report.json` and the control figures (all `null`, with the reason) |
 | 2 | Halted on a problem that needs a human; `issues.json` says what, control figures are `null` with the reason |
 | 3 | Unexpected error (a defect, or an input nobody anticipated). Fails closed the same way; the traceback is printed |
+| 4 | Python older than 3.11: nothing is run or written |
 
 Options: `--data DIR` (default `data/`), `--overrides FILE` (default `overrides.toml`),
 `--out DIR` (default `output/`).

@@ -4,25 +4,43 @@
 
 Exit codes: 0 all checks passed, outputs written; 1 a validation check failed, so no
 statements were written (fail closed); 2 the run halted on a problem that needs a human;
-3 an unexpected error (a defect), also failing closed.
-In cases 1 and 2 only issues.json, the control figures (all null, with the reason) and,
+3 an unexpected error (a defect), also failing closed; 4 Python is older than 3.11
+(nothing is run or written).
+In cases 1 to 3 only issues.json, the control figures (all null, with the reason) and,
 for 1, validation_report.json are written.
 """
 from __future__ import annotations
 
-import argparse
-import csv
-import json
 import sys
-import traceback
-from collections import Counter, defaultdict
-from decimal import Decimal
-from pathlib import Path
 
-from consol import statements as st
-from consol.model import ZERO
-from consol.pipeline import Consolidation, PipelineHalt
-from consol.validation import compare, integrity_checks, recompute
+MIN_PYTHON = (3, 11)   # tomllib (overrides.toml) is in the standard library from 3.11
+
+
+def python_problem(version=sys.version_info):
+    """A plain message if this Python is too old, else None. Checked before any project
+    import, so an old Python gets this sentence instead of an ImportError."""
+    if tuple(version[:2]) < MIN_PYTHON:
+        return (f"Needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later, you're on "
+                f"{version[0]}.{version[1]}. Run it with a newer python3 (see README).")
+    return None
+
+
+if __name__ == "__main__" and python_problem():
+    print(python_problem(), file=sys.stderr)
+    sys.exit(4)
+
+import argparse  # noqa: E402  (after the version check on purpose)
+import csv  # noqa: E402
+import json  # noqa: E402
+import traceback  # noqa: E402
+from collections import Counter, defaultdict  # noqa: E402
+from decimal import Decimal  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from consol import statements as st  # noqa: E402
+from consol.model import ZERO  # noqa: E402
+from consol.pipeline import Consolidation, PipelineHalt  # noqa: E402
+from consol.validation import compare, integrity_checks, recompute  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 BUNDLE = "NWG-D0BC"
