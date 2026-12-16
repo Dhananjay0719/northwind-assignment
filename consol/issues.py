@@ -32,7 +32,7 @@ class Issue:
     def to_json(self) -> dict:
         d = asdict(self)
         d["amount"] = None if self.amount is None else float(
-            Decimal(self.amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            Decimal(self.amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) + 0.0
         return d
 
 

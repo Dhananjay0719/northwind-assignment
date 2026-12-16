@@ -23,6 +23,12 @@ from decimal import Decimal
 from pathlib import Path
 
 HALF_PENNY = Decimal("0.005")
+
+
+def fixed(x, places: int) -> str:
+    """Decimal as fixed-point text; zero is printed without a minus sign."""
+    q = Decimal(x).quantize(Decimal(1).scaleb(-places))
+    return f"{abs(q) if q == 0 else q:f}"
 D = Decimal
 
 
@@ -156,7 +162,7 @@ def integrity_checks(res, s: dict, soce: dict) -> list[dict]:
     checks = []
 
     def check(name, value, detail=""):
-        checks.append({"check": name, "difference": str(value), "passed": abs(value) <= HALF_PENNY,
+        checks.append({"check": name, "difference": fixed(value, 9), "passed": abs(value) <= HALF_PENNY,
                        "detail": detail})
 
     check("consolidated trial balance sums to zero", sum(tb.values(), Decimal(0)))
@@ -180,6 +186,6 @@ def compare(ours: dict[str, Decimal], independent: dict[str, Decimal]) -> list[d
         if mine is None:
             continue
         diff = mine - theirs
-        out.append({"figure": key, "pipeline": str(round(mine, 6)), "independent": str(round(theirs, 6)),
-                    "difference": str(round(diff, 9)), "passed": abs(diff) <= HALF_PENNY})
+        out.append({"figure": key, "pipeline": fixed(mine, 6), "independent": fixed(theirs, 6),
+                    "difference": fixed(diff, 9), "passed": abs(diff) <= HALF_PENNY})
     return out

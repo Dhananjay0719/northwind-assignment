@@ -9,8 +9,9 @@ from .pipeline import Result
 
 
 def r2(x: Decimal) -> float:
-    """Policy 7: round each reported figure to 2 dp (half up), from full precision."""
-    return float(Decimal(x).quantize(CENT, rounding=ROUND_HALF_UP))
+    """Policy 7: round each reported figure to 2 dp (half up), from full precision.
+    A result of zero is always +0.0, never -0.0."""
+    return float(Decimal(x).quantize(CENT, rounding=ROUND_HALF_UP)) + 0.0
 
 
 def trial_balance(res: Result) -> dict[str, Decimal]:
@@ -55,9 +56,18 @@ def build(res: Result, opening: dict[str, Decimal]) -> dict:
     }
 
 
+def _nil_note(codes: list[str], coa: dict) -> list[str]:
+    if not codes:
+        return []
+    names = ", ".join(f"{c} {coa[c].name}" for c in codes)
+    return [f"Nil after consolidation and not shown: {names}. They remain in consolidated_tb.csv."]
+
+
 def profit_and_loss(s: dict, coa: dict) -> dict:
+    pl = [a for a in coa.values() if a.statement == "PL"]
     lines = [{"account": a.code, "name": a.name, "amount": r2(-s["tb"].get(a.code, ZERO))}
-             for a in coa.values() if a.statement == "PL"]
+             for a in pl if r2(s["tb"].get(a.code, ZERO)) != 0]
+    nil = [a.code for a in pl if r2(s["tb"].get(a.code, ZERO)) == 0]
     oci_owners = s["tr_move"]
     return {
         "entity": "Northwind Group", "period": "Year ended 31 December 2024", "currency": "GBP",
@@ -73,13 +83,14 @@ def profit_and_loss(s: dict, coa: dict) -> dict:
         "total_comprehensive_income": r2(s["profit"] + oci_owners + s["nci_cta"]),
         "notes": ["Intercompany management fees (4200, 6300) are eliminated in full (policy 5).",
                   "Northwind India is included from 1 July 2024 at the H2 average rate.",
-                  "See consolidated_tb.csv for the source rows of every line."],
+                  "See consolidated_tb.csv for the source rows of every line."] + _nil_note(nil, coa),
     }
 
 
 def balance_sheet(s: dict, coa: dict) -> dict:
     def lines(d):
-        return [{"account": c, "name": coa[c].name, "amount": r2(v)} for c, v in d.items() if v]
+        return [{"account": c, "name": coa[c].name, "amount": r2(v)} for c, v in d.items() if r2(v) != 0]
+    nil = [c for d in (s["assets"], s["liabilities"]) for c, v in d.items() if r2(v) == 0]
     return {
         "entity": "Northwind Group", "as_at": "2024-12-31", "currency": "GBP",
         "assets": lines(s["assets"]), "total_assets": r2(s["total_assets"]),
@@ -93,6 +104,7 @@ def balance_sheet(s: dict, coa: dict) -> dict:
         },
         "total_equity": r2(s["equity"]),
         "check_net_assets_minus_equity": r2(s["total_assets"] - s["total_liabilities"] - s["equity"]),
+        "notes": _nil_note(nil, coa),
     }
 
 

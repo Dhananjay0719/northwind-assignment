@@ -10,11 +10,6 @@
       "amount": 28301607.81
     },
     {
-      "account": "4200",
-      "name": "Intercompany management fee income",
-      "amount": 0.0
-    },
-    {
       "account": "5100",
       "name": "Cost of sales",
       "amount": -15216592.61
@@ -28,11 +23,6 @@
       "account": "6200",
       "name": "Rent and occupancy",
       "amount": -789466.86
-    },
-    {
-      "account": "6300",
-      "name": "Intercompany management fees",
-      "amount": 0.0
     },
     {
       "account": "6400",
@@ -76,6 +66,7 @@
   "notes": [
     "Intercompany management fees (4200, 6300) are eliminated in full (policy 5).",
     "Northwind India is included from 1 July 2024 at the H2 average rate.",
-    "See consolidated_tb.csv for the source rows of every line."
+    "See consolidated_tb.csv for the source rows of every line.",
+    "Nil after consolidation and not shown: 4200 Intercompany management fee income, 6300 Intercompany management fees. They remain in consolidated_tb.csv."
   ]
 }

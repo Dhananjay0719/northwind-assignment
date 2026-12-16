@@ -14,11 +14,6 @@
       "amount": 6665436.66
     },
     {
-      "account": "1250",
-      "name": "Intercompany receivables",
-      "amount": 0.0
-    },
-    {
       "account": "1300",
       "name": "Inventory",
       "amount": 3218502.18
@@ -82,5 +77,8 @@
     "non_controlling_interest": 1334335.55
   },
   "total_equity": 18389975.22,
-  "check_net_assets_minus_equity": 0.0
+  "check_net_assets_minus_equity": 0.0,
+  "notes": [
+    "Nil after consolidation and not shown: 1250 Intercompany receivables, 1600 Investments in subsidiaries, 1610 Investments in subsidiaries - India, 2150 Intercompany payables. They remain in consolidated_tb.csv."
+  ]
 }

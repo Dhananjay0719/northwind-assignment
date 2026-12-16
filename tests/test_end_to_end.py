@@ -53,6 +53,21 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(ic["amount"], 20066.42)
         self.assertIn("remaining 0.00", ic["detail"])
 
+    def test_no_negative_zero_and_no_nil_lines_on_statements(self):
+        import re
+        with tempfile.TemporaryDirectory() as out:
+            run.main(["--out", out])
+            for f in Path(out).iterdir():
+                text = f.read_text()
+                self.assertIsNone(re.search(r"(?<![\d.])-0(\.0+)?(?![\d.])|-0E", text), f.name)
+            pl = json.loads((Path(out) / "profit_and_loss.json").read_text())
+            bs = json.loads((Path(out) / "balance_sheet.json").read_text())
+            tb = (Path(out) / "consolidated_tb.csv").read_text()
+        shown = {l["account"] for l in pl["lines"] + bs["assets"] + bs["liabilities"]}
+        self.assertFalse(shown & {"4200", "6300", "1250", "2150", "1600", "1610"})
+        self.assertIn("\n4200,", tb)                         # still in the trial balance
+        self.assertIn("4200", " ".join(pl["notes"]))
+
     def test_every_unposted_journal_is_blocked(self):
         journal_issues = [i for i in self.issues["issues"] if i["code"].startswith("JOURNAL_")]
         self.assertEqual(len(journal_issues), 7)       # 2 rejected + 5 held
