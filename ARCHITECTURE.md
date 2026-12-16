@@ -121,12 +121,13 @@ given and reported). Problems that make the statements meaningless **halt** the 
 | Duplicate journal | Same entity, accounts and amounts as a posted journal | Hold the later one | JE-019 = JE-014 |
 | Journal reverses more than the balance | Balance would cross to the wrong side | Hold | JE-009 takes UK accruals to a GBP 15,700 debit |
 | Likely double count | Human judgment (no rule can tell) | Hold via override, with reason | JE-018, JE-020 |
-| Intercompany disagreement | Documents paired by reference; file reconciled to each trial balance | In-transit items booked by the receiver at closing (policy 5); unexplained residue stays visible | INV-US-2291, USD 10,160 |
+| Intercompany file disagrees with a ledger | Each entity's intercompany accounts reconciled to the documents it recorded | Halt, naming the ledger row, both totals, the documents and the difference | File agrees with both ledgers |
+| Intercompany item recorded by one side only | Documents paired by reference | In transit: booked by the receiver at closing (policy 5) | INV-US-2291, USD 10,160 |
 | Foreign balance at historical rates | Rows with a transaction currency | Retranslate at closing, difference to 7300 (policy 3) | UK USD payable, GBP 11,957.88 |
 | Missing rate | No given rate, no same-type pair to derive one | That balance: null with reason. A rate the statements need: halt | GBP/SGD closing |
-| Rate matching no given rate | Implied rate vs given rates | Flag | SGD bank at 1.7384 |
+| Rate matching no given rate | Implied rate vs given rates, whether or not a closing rate exists | Flag | SGD bank at 1.7384 |
 | Sub-ledger ≠ ledger | Control totals | Flag, do not adjust | UK AR and AP, 45,000 each |
-| Acquisition note inconsistent | Note vs entity data vs ledgers | Halt | Ties: H1 profit INR 18m |
+| Acquisition note inconsistent | Note vs entity data vs ledgers, including the parent's recorded investment vs the consideration, to the cent | Halt | Ties: H1 profit INR 18m; investment within USD 0.01 |
 | Opening equity does not tie | Rebuild from entity trial balances | Halt | Ties to GBP 0.0038 (file rounding) |
 | Stale human decision | Override states what the input said; input changed | Not applied; flagged | — |
 
@@ -141,8 +142,10 @@ on what basis.
 Checks run in three layers, and all of them run before anything is written.
 
 1. **Stage guards (halt).** Each stage refuses bad input: header mismatch, unbalanced trial
-   balance, unknown group account, unpaired intercompany type, acquisition facts that do not
-   tie, opening equity that does not tie, an elimination entry that does not balance.
+   balance, unknown group account, unknown intercompany type, an intercompany file that
+   disagrees with a ledger, acquisition facts (or the parent's recorded investment) that do
+   not tie, opening equity that does not tie, an elimination entry that does not balance, a
+   "rounding" line over a penny.
 2. **Integrity checks on the result.** The consolidated trial balance sums to zero. The
    balance sheet balances. Intercompany and investment accounts are zero after elimination.
    Every column of the equity statement moves from opening to closing with nothing

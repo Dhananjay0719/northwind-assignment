@@ -64,14 +64,17 @@ Done across both sessions in `transcripts/`.
 
 ## 2. Checks coded into every run
 
-**Stage guards** (24 places that halt the run, exit 2): unknown export header; a trial balance that
+**Stage guards** (27 places that halt the run, exit 2): unknown export header; a trial balance that
 does not balance; a group account not in the chart of accounts; an unmapped trial-balance
 row; a rate convention that contradicts its columns; conflicting rates; an unknown
-intercompany type or issuer; acquisition facts that disagree between the note, `entities.csv`
-and the ledgers; India's monthly file not adding up to its trial balance; opening equity not
+intercompany type or issuer; an intercompany file that disagrees with either trial balance;
+acquisition facts that disagree between the note, `entities.csv` and the ledgers; the
+parent's recorded investment differing from the consideration by more than a cent; a
+"rounding" line over a penny; India's monthly file not adding up to its trial balance; opening equity not
 tying to `prior_year_group.csv`; any elimination entry that does not balance; a rate the
 statements need that is missing. Any other unexpected error (a corrupt file, a defect) also
-fails closed, with exit 3.
+fails closed, with exit 3. A Python older than 3.11 stops before anything runs, with a plain
+message (exit 4).
 
 **Integrity checks on the result** (17, in `validation_report.json`):
 - the consolidated trial balance sums to zero;
@@ -90,7 +93,7 @@ confirms this by moving one independent figure by a penny.
 
 ## 3. Tests that change an input
 
-28 tests (`python3 -m unittest discover -s tests`) run on the real bundle. Those that change
+36 tests (`python3 -m unittest discover -s tests`) run on the real bundle. Those that change
 an input and assert what should happen:
 
 | Change | Expected and observed |
@@ -98,13 +101,35 @@ an input and assert what should happen:
 | Remove the 2310 mapping override | Revenue rises by exactly GBP 180,000.00; issue `MAPPING_SUSPECT` raised |
 | Remove the JE-018/JE-020 overrides | Both post |
 | Strip every memo from the journals | No journal decision changes (the injected memo has no effect) |
-| Add a GBP/SGD closing rate | `sgd_bank_gbp` becomes 40,000 ÷ rate; missing-rate issue disappears; independent check still agrees |
+| Add a GBP/SGD closing rate | `sgd_bank_gbp` becomes 40,000 ÷ rate; missing-rate issue disappears; the 1.7384 booked-rate flag stays; independent check still agrees |
+| Consideration 700m in the note only | Halts (exit 2), naming `tb_us.csv:L10` and `acquisition_note.md:L5` and the USD difference |
+| Consideration 700m in the note and the US books together | Passes; goodwill becomes INR 157.6m at closing, which proves the independent check reads the note |
+| `intercompany.csv`: INV-US-2291 as USD 12,000 | Halts (exit 2), naming `tb_us.csv` accounts 1250 and 4200, both totals, the documents and the USD 1,840 difference; the UK is not blamed |
+| Python 3.9 | Exit 4: "Needs Python 3.11 or later, you're on 3.9." Nothing written |
 | Delete the GBP/USD closing rate | Run halts (exit 2); every control figure `null` with the reason |
 | An override whose expected input no longer matches | Not applied; reported as stale |
 | An India trial balance with no mapping | Halts |
 | Rename a column in `tb_uk.csv` | Halts (exit 2): "missing columns"; control figures `null` |
 | Truncate `adjustments.json` | Fails closed (exit 3); control figures `null` |
 | A validation figure off by GBP 0.01 | Exit 1; statements from the previous run deleted |
+
+### Testing pass with written predictions
+
+Before the final commits I ran a full pass from a fresh clone: three runs (Python 3.13 twice,
+3.15 once) byte-identical to the committed outputs, all tests on 3.13 and 3.15, and nine
+changed-input scenarios. For each scenario I wrote down the predicted result before running it.
+
+| Scenario | Prediction | Observed |
+|---|---|---|
+| S1 remove the 2310 override | Revenue, profit, owners' profit, equity +180,000.00 | Exactly so |
+| S2 remove the JE-018/020 overrides | Reproduces the earlier sketch (section 1b) | To the penny |
+| S3 add GBP/SGD closing 1.7000 | `sgd_bank_gbp` 23,529.41; profit, equity, assets +519.41 | As predicted; profit and equity show +519.42 from rounding each figure separately (exact 519.4118) |
+| S4 delete GBP/USD closing | Halt, all 12 keys null | Exactly so |
+| S5 India ownership 70% | Halt: entities.csv vs note | Exactly so |
+| S6 consideration 700m (note only) | *First pass:* should halt; suspected silent "rounding" | *First pass:* INR 10m went into the reserve as rounding; failed closed only via a hard-coded check. Fixed; now halts as predicted |
+| S7 add a UK accrual journal | Profit, equity −1,000.00; journals 14/2/5 | Exactly so |
+| S8 rename a UK column | Halt: missing columns | Exactly so |
+| S9 IC file vs US ledger | *First pass:* suspected failure on a downstream symptom | *First pass:* failed on "2150 not zero" and total assets. Fixed; now halts naming the real conflict |
 
 Plus unit tests for each adapter's quirks (leading zeros, the two cost-centre rows for UK
 7000, foreign-currency columns), the rate rules (product of same-type rates; no
@@ -144,13 +169,35 @@ caught, and the commit that fixed it.
    (1.088m + 1.088m + 1.152m). The decision is unaffected; the evidence quoted for it was
    wrong, and it flowed into `issues.json` and `journals.csv`. Committed in `b2faaee`.
    Caught in my review of the drafts. Fixed in **`3b192da`**.
-7. Caught in review before the first commit, so there is no separate fix commit:
+7. **A consideration mismatch could reach the translation reserve as "rounding" (scenario
+   S6).** The elimination's rounding line had no limit, so an INR 10m disagreement between the
+   note and the US books was posted to the reserve. The run failed closed only because the
+   independent check hard-coded 690m, 80% and 678m instead of reading the note, so it was
+   not independent on those inputs. Committed in `203ac06` and `b440964`. Caught by the
+   testing pass. Fixed in **`5eee5fc`**: the run halts on a mismatch over a cent, the rounding
+   line may not exceed a penny, and the check reads the note.
+8. **An intercompany file vs ledger conflict was only flagged (scenario S9).** The run then
+   failed validation on symptoms (account 2150, total assets) instead of the cause.
+   Committed in `203ac06`. Caught by the testing pass. Fixed in **`0f93570`**: halt, naming
+   the conflict.
+9. **An old Python gave an unhelpful error.** On Python 3.9 (the macOS default) the run
+   died with `No module named 'tomllib'`. Committed in `b2faaee`. Caught by running the
+   clone on every Python on the machine. Fixed in **`480e7a8`**.
+10. **The booked-rate flag only ran when the closing rate was missing (scenario S3).**
+    Adding a closing rate made the unexplained 1.7384 booking disappear from the issues.
+    Committed in `203ac06`. Fixed in **`f863af7`**.
+11. **Full-precision numbers in output text.** Three places printed amounts like
+    `502665.6025538707…`: issue amounts (fixed in `d463df3`), the retranslation posting note
+    (`68ee720`) and an issue description (**`19faa73`**). Separately, two sentences in the
+    control figures hard-coded figures that would have gone stale if an input changed
+    (fixed in `cfcbd6c`).
+12. Caught in review before the first commit, so there is no separate fix commit:
    - the 7300 line of the intercompany income/expense elimination had the wrong sign, so the
      entry would not have balanced;
    - a sub-penny rounding difference was being absorbed silently into the translation
      reserve instead of shown as its own line;
    - the intercompany balance check flagged precision noise of 10⁻³⁴ as a difference.
-8. **Analysis.** In its first review of the data it missed that JE-009 reverses more than
+13. **Analysis.** In its first review of the data it missed that JE-009 reverses more than
    the UK accrual balance holds, and that JE-016 would break India's agreement with its
    payables sub-ledger. I caught both.
 
