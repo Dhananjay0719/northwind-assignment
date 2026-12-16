@@ -21,8 +21,9 @@ from .issues import IssueLog
 from .reference import PipelineHalt
 
 
-class MissingRate(Exception):
-    pass
+class MissingRate(PipelineHalt):
+    """A rate the policies require is not in the inputs. Where a caller can carry on without it
+    (one balance), it catches this and reports it; anywhere else the run halts."""
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ assumption) or flagged (used as given, reported for a human to look at).
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 ACTIONS = {"blocked", "assumed", "flagged"}
 
@@ -28,7 +28,8 @@ class Issue:
 
     def to_json(self) -> dict:
         d = asdict(self)
-        d["amount"] = None if self.amount is None else str(self.amount)
+        d["amount"] = None if self.amount is None else float(
+            Decimal(self.amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
         return d
 
 

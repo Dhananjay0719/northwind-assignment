@@ -1,0 +1,78 @@
+"""The whole run on the real bundle, and how it responds to changed inputs."""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+import run
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def consolidate(data=ROOT / "data", overrides=ROOT / "overrides.toml"):
+    with tempfile.TemporaryDirectory() as out:
+        code = run.main(["--data", str(data), "--overrides", str(overrides), "--out", out])
+        cf = json.loads((Path(out) / "control_figures_db.json").read_text())
+        issues = json.loads((Path(out) / "issues.json").read_text())
+        report = (json.loads((Path(out) / "validation_report.json").read_text())
+                  if (Path(out) / "validation_report.json").exists() else None)
+    return code, cf, issues, report
+
+
+class TestEndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.code, cls.cf, cls.issues, cls.report = consolidate()
+
+    def test_all_checks_pass(self):
+        self.assertEqual(self.code, 0)
+        self.assertTrue(self.report["passed"])
+
+    def test_control_figures(self):
+        cf = self.cf
+        self.assertEqual(cf["group_revenue"], 28301607.81)
+        self.assertEqual(cf["goodwill_closing"], 1375815.07)
+        self.assertEqual(cf["intercompany_difference"]["causes"],
+                         {"invoice_in_transit": 8108.54, "uk_payable_not_retranslated_at_closing": 11957.88})
+        self.assertEqual(cf["intercompany_difference"]["income_expense_fx_to_7300"], 1966.21)
+        self.assertIsNone(cf["sgd_bank_gbp"])
+        self.assertIn("sgd_bank_gbp", cf["reasons"])
+        self.assertEqual(cf["journals"], {"posted": 13, "rejected": 2, "held": 5})
+        self.assertEqual(round(cf["profit_owners"] + cf["profit_nci"], 2), cf["group_profit"])
+
+    def test_without_mapping_override_revenue_rises_180k(self):
+        with tempfile.TemporaryDirectory() as d:
+            ov = Path(d) / "overrides.toml"
+            text = (ROOT / "overrides.toml").read_text()
+            ov.write_text(text.split("[[mapping]]")[0] + "[[journal]]" + text.split("[[journal]]", 1)[1])
+            code, cf, issues, _ = consolidate(overrides=ov)
+        self.assertEqual(code, 0)
+        self.assertEqual(round(cf["group_revenue"] - self.cf["group_revenue"], 2), 180000.00)
+        self.assertIn("MAPPING_SUSPECT", [i["code"] for i in issues["issues"]])
+
+    def test_adding_a_closing_sgd_rate_fills_the_null(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / "data"
+            shutil.copytree(ROOT / "data", data)
+            with (data / "fx_rates.csv").open("a", newline="") as fh:
+                fh.write("GBP,SGD,closing,1.7000,2024-12-31,SGD per 1 GBP\r\n")
+            code, cf, issues, _ = consolidate(data=data)
+        self.assertEqual(code, 0)
+        self.assertEqual(cf["sgd_bank_gbp"], round(40000 / 1.7, 2))
+        self.assertNotIn("FX_RATE_MISSING", [i["code"] for i in issues["issues"]])
+
+    def test_removing_a_rate_the_statements_need_halts_with_nulls(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / "data"
+            shutil.copytree(ROOT / "data", data)
+            lines = (data / "fx_rates.csv").read_text().splitlines(keepends=True)
+            (data / "fx_rates.csv").write_text("".join(l for l in lines if "GBP,USD,closing" not in l))
+            code, cf, issues, _ = consolidate(data=data)
+        self.assertEqual(code, 2)
+        self.assertIsNone(cf["group_revenue"])
+        self.assertEqual(issues["status"], "halted")
+
+
+if __name__ == "__main__":
+    unittest.main()
