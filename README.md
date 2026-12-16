@@ -14,12 +14,13 @@ Requires Python 3.11 or later. No packages to install: standard library only.
 python3 run.py
 ```
 
-This writes everything to `output/`. Exit codes:
+This writes everything to `output/`. Each run first removes the previous run's outputs, so
+nothing stale can be mistaken for a current result. Exit codes:
 
 | Code | Meaning |
 |---|---|
 | 0 | Outputs written; all integrity checks and independent recomputations passed |
-| 1 | Outputs written, but a validation check failed (see `output/validation_report.json`) |
+| 1 | A validation check failed: **no statements are written** (fail closed). Only `issues.json`, `validation_report.json` and the control figures (all `null`, with the reason) |
 | 2 | Halted on a problem that needs a human; `issues.json` says what, control figures are `null` with the reason |
 
 Options: `--data DIR` (default `data/`), `--overrides FILE` (default `overrides.toml`),

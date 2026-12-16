@@ -74,5 +74,32 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(issues["status"], "halted")
 
 
+class TestFailClosed(unittest.TestCase):
+    def test_failed_check_writes_no_statements_and_removes_stale_ones(self):
+        from decimal import Decimal
+        from unittest import mock
+
+        real = run.recompute
+
+        def wrong_by_a_penny(*a, **k):
+            figures = real(*a, **k)
+            figures["group_revenue"] += Decimal("0.01")
+            return figures
+
+        with tempfile.TemporaryDirectory() as out:
+            out = Path(out)
+            self.assertEqual(run.main(["--out", str(out)]), 0)
+            self.assertTrue((out / "balance_sheet.json").exists())
+            with mock.patch.object(run, "recompute", wrong_by_a_penny):
+                code = run.main(["--out", str(out)])
+            self.assertEqual(code, 1)
+            for name in ("balance_sheet.json", "profit_and_loss.json", "changes_in_equity.json",
+                         "consolidated_tb.csv", "eliminations.csv"):
+                self.assertFalse((out / name).exists(), name)
+            cf = json.loads((out / "control_figures_db.json").read_text())
+            self.assertIsNone(cf["group_revenue"])
+            self.assertEqual(json.loads((out / "issues.json").read_text())["status"], "validation_failed")
+
+
 if __name__ == "__main__":
     unittest.main()

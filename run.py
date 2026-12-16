@@ -2,8 +2,10 @@
 
     python3 run.py [--data DIR] [--overrides FILE] [--out DIR]
 
-Exit codes: 0 all checks passed; 1 outputs written but a validation check failed;
-2 the run halted on a problem that needs a human (issues.json says what).
+Exit codes: 0 all checks passed, outputs written; 1 a validation check failed, so no
+statements were written (fail closed); 2 the run halted on a problem that needs a human.
+In cases 1 and 2 only issues.json, the control figures (all null, with the reason) and,
+for 1, validation_report.json are written.
 """
 from __future__ import annotations
 
@@ -138,13 +140,29 @@ def control_figures(res, s: dict) -> dict:
     return cf
 
 
+OUTPUT_FILES = ["consolidated_tb.csv", "consolidated_tb_detail.csv", "balance_sheet.json", "profit_and_loss.json",
+                "changes_in_equity.json", "eliminations.csv", "journals.csv", "issues.json", CONTROL_FILE,
+                "validation_report.json"]
+
+
+def clear_outputs(out: Path) -> None:
+    """Remove this program's outputs from a previous run, so a failed run can never leave
+    old statements behind that look current. Other files in the folder are not touched."""
+    for name in OUTPUT_FILES:
+        (out / name).unlink(missing_ok=True)
+
+
+def null_control_figures(reason: str) -> dict:
+    cf = {k: None for k in CONTROL_KEYS}
+    cf.update(bundle_id=BUNDLE, reasons={k: reason for k in CONTROL_KEYS})
+    return cf
+
+
 def halt(out: Path, log, message: str) -> int:
     log.add("RUN_HALTED", "", None, None, None, message, "blocked",
             "No statements produced. Resolve the problem (input or overrides.toml) and rerun.")
     write_json(out / "issues.json", {"bundle_id": BUNDLE, "status": "halted", "issues": log.to_json()})
-    cf = {k: None for k in CONTROL_KEYS}
-    cf.update(bundle_id=BUNDLE, reasons={k: f"Run halted: {message}" for k in CONTROL_KEYS})
-    write_json(out / CONTROL_FILE, cf)
+    write_json(out / CONTROL_FILE, null_control_figures(f"Run halted: {message}"))
     print(f"HALTED: {message}", file=sys.stderr)
     return 2
 
@@ -157,6 +175,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
+    clear_outputs(out)
 
     cons = Consolidation(args.data, args.overrides)
     try:
@@ -186,15 +205,30 @@ def main(argv=None) -> int:
     failed = [c for group in report.values() for c in group if not c["passed"]]
     report["passed"] = not failed
 
-    # ---- outputs
+    actions = Counter(i.action for i in res.log.items)
+    if failed:
+        # Fail closed: no statements, no trial balance, no figures. Only the evidence.
+        names = ", ".join(c.get("check") or c.get("figure") for c in failed)
+        res.log.add("VALIDATION_FAILED", "", None, None, None, f"Checks failed: {names}", "blocked",
+                    "No statements written. See validation_report.json.")
+        write_json(out / "issues.json", {"bundle_id": BUNDLE, "status": "validation_failed",
+                                         "summary": dict(Counter(i.action for i in res.log.items)),
+                                         "issues": res.log.to_json()})
+        write_json(out / "validation_report.json", report)
+        write_json(out / CONTROL_FILE, null_control_figures(f"Validation failed ({names}); figures withheld."))
+        for c in failed:
+            print(f"FAILED: {c.get('check') or c.get('figure')}: {c['difference']}", file=sys.stderr)
+        print("No statements written (fail closed). See validation_report.json.", file=sys.stderr)
+        return 1
+
+    # ---- outputs (only reached when every check passed)
     write_consolidated_tb(out, res, s["tb"])
     write_json(out / "balance_sheet.json", bs)
     write_json(out / "profit_and_loss.json", pl)
     write_json(out / "changes_in_equity.json", soce)
     write_eliminations(out, res)
     write_journals(out, res)
-    actions = Counter(i.action for i in res.log.items)
-    write_json(out / "issues.json", {"bundle_id": BUNDLE, "status": "completed" if not failed else "validation_failed",
+    write_json(out / "issues.json", {"bundle_id": BUNDLE, "status": "completed",
                                      "summary": dict(actions), "issues": res.log.to_json()})
     write_json(out / CONTROL_FILE, control_figures(res, s))
     write_json(out / "validation_report.json", report)
@@ -202,10 +236,8 @@ def main(argv=None) -> int:
     print(f"Outputs written to {out}")
     print(f"  issues: {dict(actions)}; journals: {dict(Counter(j.status for j in res.journals))}")
     print(f"  checks: {sum(c['passed'] for g in ('integrity', 'independent_recomputation') for c in report[g])} passed, "
-          f"{len(failed)} failed")
-    for c in failed:
-        print(f"  FAILED: {c.get('check') or c.get('figure')}: {c['difference']}", file=sys.stderr)
-    return 1 if failed else 0
+          f"0 failed")
+    return 0
 
 
 if __name__ == "__main__":
