@@ -41,6 +41,16 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(cf["journals"], {"posted": 13, "rejected": 2, "held": 5})
         self.assertEqual(round(cf["profit_owners"] + cf["profit_nci"], 2), cf["group_profit"])
 
+    def test_issues_for_period_split_repeated_rows_and_ic_difference(self):
+        by_code = {i["code"]: i for i in self.issues["issues"]}
+        self.assertEqual(by_code["TB_PERIOD_BEFORE_CONTROL"]["amount"], 18000000.00)
+        self.assertEqual(by_code["TB_PERIOD_BEFORE_CONTROL"]["action"], "assumed")
+        rows = by_code["TB_ACCOUNT_ON_SEVERAL_ROWS"]
+        self.assertEqual((rows["file"], rows["line"], rows["amount"]), ("tb_uk.csv", 18, 1625000.00))
+        ic = by_code["IC_DIFFERENCE_RESOLVED"]
+        self.assertEqual(ic["amount"], 20066.42)
+        self.assertIn("remaining 0.00", ic["detail"])
+
     def test_without_mapping_override_revenue_rises_180k(self):
         with tempfile.TemporaryDirectory() as d:
             ov = Path(d) / "overrides.toml"

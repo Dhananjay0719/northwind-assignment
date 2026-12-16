@@ -157,5 +157,5 @@ caught, and the commit that fixed it.
   decisions; `DECISIONS.md` and `issues.json` set those out for review.
 - **Same author.** I wrote, or directed, both paths, so a misreading of a policy could appear
   in both. My separate sketch and the hand checks reduce that risk; they do not remove it.
-- **The SGD balance.** Totals include it at the UK ledger amount (`issues.json` ISS-013),
+- **The SGD balance.** Totals include it at the UK ledger amount (`issues.json`, `FX_RATE_MISSING`),
   because the closing rate needed to correct it is not in the inputs.

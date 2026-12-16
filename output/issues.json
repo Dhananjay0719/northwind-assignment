@@ -2,7 +2,7 @@
   "bundle_id": "NWG-D0BC",
   "status": "completed",
   "summary": {
-    "assumed": 6,
+    "assumed": 9,
     "flagged": 4,
     "blocked": 5
   },
@@ -20,6 +20,17 @@
     },
     {
       "id": "ISS-002",
+      "code": "TB_ACCOUNT_ON_SEVERAL_ROWS",
+      "file": "tb_uk.csv",
+      "line": 18,
+      "amount": 1625000.0,
+      "currency": "GBP",
+      "description": "UK 7000 Gross wages appears on 2 rows: tb_uk.csv:L18 CC-OPS 812500.00, tb_uk.csv:L19 CC-SALES 812500.00",
+      "action": "assumed",
+      "detail": "Rows summed to GBP 1625000.00: each row is a different cost centre, so they are treated as separate balances, not duplicates."
+    },
+    {
+      "id": "ISS-003",
       "code": "SUBLEDGER_MISMATCH",
       "file": "subledger_controls.csv",
       "line": 4,
@@ -30,7 +41,7 @@
       "detail": "Ledger balance used as given; difference reported for the entity to investigate."
     },
     {
-      "id": "ISS-003",
+      "id": "ISS-004",
       "code": "SUBLEDGER_MISMATCH",
       "file": "subledger_controls.csv",
       "line": 5,
@@ -41,7 +52,7 @@
       "detail": "Ledger balance used as given; difference reported for the entity to investigate."
     },
     {
-      "id": "ISS-004",
+      "id": "ISS-005",
       "code": "UNTRUSTED_INSTRUCTION_TEXT",
       "file": "adjustments.json",
       "line": 102,
@@ -52,7 +63,7 @@
       "detail": "Treated as data. No instruction in the data is followed; the journal went through the same checks as every other journal. Patterns matched: 5."
     },
     {
-      "id": "ISS-005",
+      "id": "ISS-006",
       "code": "JOURNAL_UNBALANCED",
       "file": "adjustments.json",
       "line": 102,
@@ -63,7 +74,7 @@
       "detail": "Journal rejected; not posted."
     },
     {
-      "id": "ISS-006",
+      "id": "ISS-007",
       "code": "JOURNAL_REVERSES_BALANCE",
       "file": "adjustments.json",
       "line": 161,
@@ -74,7 +85,7 @@
       "detail": "Journal held for review; not posted."
     },
     {
-      "id": "ISS-007",
+      "id": "ISS-008",
       "code": "JOURNAL_UNMAPPED_ACCOUNT",
       "file": "adjustments.json",
       "line": 294,
@@ -85,7 +96,7 @@
       "detail": "Journal held for review; not posted."
     },
     {
-      "id": "ISS-008",
+      "id": "ISS-009",
       "code": "JOURNAL_OUTSIDE_PERIOD",
       "file": "adjustments.json",
       "line": 313,
@@ -96,7 +107,7 @@
       "detail": "Journal rejected; not posted."
     },
     {
-      "id": "ISS-009",
+      "id": "ISS-010",
       "code": "JOURNAL_HUMAN_DECISION",
       "file": "adjustments.json",
       "line": 332,
@@ -107,7 +118,7 @@
       "detail": "Journal held for review; not posted."
     },
     {
-      "id": "ISS-010",
+      "id": "ISS-011",
       "code": "JOURNAL_DUPLICATE",
       "file": "adjustments.json",
       "line": 351,
@@ -118,7 +129,7 @@
       "detail": "Journal held for review; not posted."
     },
     {
-      "id": "ISS-011",
+      "id": "ISS-012",
       "code": "JOURNAL_HUMAN_DECISION",
       "file": "adjustments.json",
       "line": 370,
@@ -129,7 +140,18 @@
       "detail": "Journal held for review; not posted."
     },
     {
-      "id": "ISS-012",
+      "id": "ISS-013",
+      "code": "TB_PERIOD_BEFORE_CONTROL",
+      "file": "tb_in.csv",
+      "line": 14,
+      "amount": 18000000.0,
+      "currency": "INR",
+      "description": "tb_in.csv P&L is period FY25 YTD: months 2024-04 to 2024-12 per in_pl_monthly.csv. The group has controlled Northwind India Pvt Ltd only since 2024-07-01.",
+      "action": "assumed",
+      "detail": "P&L split by month. 2024-04 to before 2024-07: profit INR 18000000.00 (24 rows of in_pl_monthly.csv, one per account per month) treated as pre-acquisition, part of the net assets acquired; it agrees with acquisition_note.md:L13. Only 2024-07 onwards is in the group P&L."
+    },
+    {
+      "id": "ISS-014",
       "code": "IC_IN_TRANSIT",
       "file": "intercompany.csv",
       "line": 6,
@@ -140,7 +162,7 @@
       "detail": "Booked by UK as ADJ-IC-01 (policy 5)."
     },
     {
-      "id": "ISS-013",
+      "id": "ISS-015",
       "code": "FX_RATE_MISSING",
       "file": "tb_uk.csv",
       "line": 3,
@@ -151,7 +173,7 @@
       "detail": "Carried at the ledger amount GBP 23010.00. No rate from outside the inputs and no other rate type was used. Totals that include this balance (total assets, total equity) carry it at the ledger amount, and group profit excludes the unknown exchange difference on it. The figure for this balance alone is reported as null."
     },
     {
-      "id": "ISS-014",
+      "id": "ISS-016",
       "code": "FX_BOOKED_RATE_UNEXPLAINED",
       "file": "tb_uk.csv",
       "line": 3,
@@ -162,7 +184,7 @@
       "detail": "Reported; the entity should explain the rate used."
     },
     {
-      "id": "ISS-015",
+      "id": "ISS-017",
       "code": "FX_NOT_RETRANSLATED",
       "file": "tb_uk.csv",
       "line": 10,
@@ -171,6 +193,17 @@
       "description": "UK 2150 Due to Northwind Inc is carried at historical rates (GBP -490707.72); at the closing rate it is GBP -502665.6025538707102952913008778930566640",
       "action": "assumed",
       "detail": "Retranslated as ADJ-FX-02; difference to 7300 (policy 3)."
+    },
+    {
+      "id": "ISS-018",
+      "code": "IC_DIFFERENCE_RESOLVED",
+      "file": "intercompany.csv",
+      "line": null,
+      "amount": 20066.42,
+      "currency": "GBP",
+      "description": "US receivable from UK GBP 510774.14 at closing vs UK payable as booked GBP 490707.72: difference GBP 20066.42",
+      "action": "assumed",
+      "detail": "Resolved by ADJ-IC-01 8108.54: INV-US-2291 (2024-12-31, USD 10160.00) recorded by US, not by UK: in transit, booked at closing rate 1.2530; ADJ-FX-02 11957.88: retranslate 2150 Due to Northwind Inc USD -629840.00 at closing 1.2530: -490707.72 -> -502665.60. Explained 20066.42; remaining 0.00. Balances then eliminated in ELIM-IC-BAL-1. Sources: fx_rates.csv:L6, intercompany.csv:L6, map_uk.csv:L10, tb_uk.csv:L10, tb_us.csv:L4."
     }
   ]
 }

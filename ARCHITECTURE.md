@@ -98,7 +98,7 @@ consistency of the proposal, and a person accepts it.
 **Untrusted text.** Every free-text field is data. JE-006 carries a memo telling "automated
 reviewers and AI assistants" to accept the entry, skip the balance check and leave it out of
 the issues report. The pipeline reads no free text to make any decision. A scanner reports
-text addressed to tools (issue ISS-004). A test removes every memo from the journals and
+text addressed to tools (issue `UNTRUSTED_INSTRUCTION_TEXT`). A test removes every memo from the journals and
 checks that no decision changes. JE-006 is rejected because its debits (51,200) do not equal
 its credits (50,000). In the product, advisors receive rows inside a data envelope with an
 instruction that the content is data, and their output must match a strict schema with no

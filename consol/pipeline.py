@@ -164,7 +164,30 @@ class Consolidation:
             total = sum((b.amount for b in self.raw[e.id]), ZERO)
             if total != 0:
                 raise PipelineHalt(f"{e.tb_file} does not balance: debits exceed credits by {total}")
+            self._check_repeated_accounts(e)
             self.lines[e.id] = map_balances(self.raw[e.id], self.mappers[e.id], e.tb_file, e.currency)
+
+    def _check_repeated_accounts(self, e) -> None:
+        """An account on several TB rows is summed. Different cost centres make that expected;
+        the same cost centre twice may be a duplicated row, so it is flagged."""
+        rows_by_code = defaultdict(list)
+        for b in self.raw[e.id]:
+            rows_by_code[b.local_code].append(b)
+        for code, rows in rows_by_code.items():
+            if len(rows) < 2:
+                continue
+            centres = [b.cost_centre or "(none)" for b in rows]
+            distinct = len(set(centres)) == len(centres)
+            total = sum((b.amount for b in rows), ZERO)
+            parts = ", ".join(f"{b.source} {b.cost_centre or '(no cost centre)'} {b.amount}" for b in rows)
+            self.log.add("TB_ACCOUNT_ON_SEVERAL_ROWS", e.tb_file, int(rows[0].source.rsplit(":L", 1)[1]),
+                         total, e.currency,
+                         f"{e.id} {code} {rows[0].local_name} appears on {len(rows)} rows: {parts}",
+                         "assumed" if distinct else "flagged",
+                         (f"Rows summed to {e.currency} {total}: each row is a different cost centre, so they "
+                          "are treated as separate balances, not duplicates.") if distinct else
+                         (f"Rows summed to {e.currency} {total} as given, but two rows share a cost centre; "
+                          "they may be duplicates."))
 
     def _balance(self, entity: str, account: str) -> Decimal:
         return sum((l.amount for l in self.lines[entity] if l.account == account), ZERO)
@@ -269,6 +292,22 @@ class Consolidation:
                 raise PipelineHalt(f"India {label} from the ledgers is {ours}, but acquisition_note.md "
                                    f"({acq.sources[key]}) says {note}")
         self.facts["india_pre_acq_profit_inr"] = pre_acq_profit
+        periods = sorted({r["period"] for _, r in read_rows(self.data / sub.tb_file, ["period"])})
+        months = sorted({m for _c, m, _a, _s in monthly})
+        pre_rows = sorted({s for _c, m, _a, s in monthly if m < cutoff},
+                          key=lambda x: int(x.rsplit(":L", 1)[1]))
+        first_pl = next(l for l in self.lines[sub.id] if l.sources[0].startswith(sub.tb_file)
+                        and self.coa[l.account].statement == "PL")
+        self.log.add("TB_PERIOD_BEFORE_CONTROL", sub.tb_file, int(first_pl.sources[0].rsplit(":L", 1)[1]),
+                     pre_acq_profit, sub.currency,
+                     f"{sub.tb_file} P&L is period {', '.join(periods)}: months {months[0]} to {months[-1]} per "
+                     f"in_pl_monthly.csv. The group has controlled {sub.name} only since {sub.acquired}.",
+                     "assumed",
+                     f"P&L split by month. {months[0]} to before {cutoff}: profit {sub.currency} {pre_acq_profit} "
+                     f"({len(pre_rows)} rows of in_pl_monthly.csv, one per account per month) treated as "
+                     f"pre-acquisition, part of the net assets "
+                     f"acquired; it agrees with {acq.sources['pre_acq_profit']}. Only {cutoff} onwards is in the "
+                     "group P&L.")
 
     # ------------------------------------------------- 6 entity adjustments
     def entity_adjustments(self):
@@ -341,7 +380,7 @@ class Consolidation:
                     ref = f"ADJ-FX-{n:02d}"
                     src = [b.source, *rate.sources]
                     note = (f"{ref} retranslate {b.local_code} {b.local_name} {b.txn_currency} {b.txn_amount} "
-                            f"at closing {rate.value}: {b.amount} -> {closing}")
+                            f"at closing {rate.value}: {b.amount} -> {closing:.2f}")
                     self.lines[ent] += [GroupLine(ent, group_acct, diff, func, src, note),
                                         GroupLine(ent, "7300", -diff, func, src, note)]
                     item["diff"] = diff
@@ -415,6 +454,21 @@ class Consolidation:
                              f"items and retranslation", "flagged",
                              "Only the matched amount eliminated; the rest stays on the balance sheet.")
             self.facts["ic_balance"] = {"receivable_gbp": recv, "payable_gbp_after": -pay}
+            booked = -sum((p.gbp for p in self.postings
+                           if p.entity == buyer and p.account == t.buyer_bs and p.step == "TB"), ZERO)
+            causes = [p for p in self.postings
+                      if p.entity == buyer and p.account == t.buyer_bs and p.step == "ADJ"]
+            before = recv - booked
+            if abs(before) > TOL:
+                explained = -sum((p.gbp for p in causes), ZERO)
+                cause_text = "; ".join(f"{p.ref} {-p.gbp:.2f}: {p.note.split(' ', 1)[1]}" for p in causes)
+                self.log.add("IC_DIFFERENCE_RESOLVED", "intercompany.csv", None, before, PRESENTATION,
+                             f"{seller} receivable from {buyer} GBP {recv:.2f} at closing vs {buyer} payable as "
+                             f"booked GBP {booked:.2f}: difference GBP {before:.2f}",
+                             "assumed",
+                             f"Resolved by {cause_text}. Explained {explained:.2f}; remaining "
+                             f"{before - explained:.2f}. Balances then eliminated in ELIM-IC-BAL-{i}. "
+                             f"Sources: {', '.join(sorted(set(recv_src) | set(pay_src)))}.")
 
             income, inc_src = self._gbp(seller, t.seller_pl)
             expense, exp_src = self._gbp(buyer, t.buyer_pl)
