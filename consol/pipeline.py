@@ -1,0 +1,518 @@
+"""The consolidation, step by step. Deterministic: same inputs, same outputs.
+
+  1  Load and check reference data (entities, chart of accounts, mappings, rates,
+     acquisition note, opening group equity, overrides)
+  2  Load each trial balance through its ERP adapter and map it to group accounts
+  3  Controls on the raw ledgers (sub-ledgers, intercompany vs TB)
+  4  Validate and post manual journals
+  5  India: split the year-to-date P&L into pre- and post-acquisition
+  6  Entity-level adjustments in functional currency
+       - intercompany items in transit, booked by the receiver at closing (policy 5)
+       - foreign-currency monetary items retranslated at closing (policy 3)
+  7  Translate each entity to GBP (policy 2); translation difference to 3300
+  8  Eliminations: intercompany balances, intercompany income/expense,
+     investments against equity, goodwill and NCI (policies 4, 5)
+  9  NCI share of profit
+ 10  Consolidated trial balance, statements, control figures
+
+Every posting keeps the source rows it came from.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from .adapters import ADAPTERS, load_in_monthly, read_rows
+from .entities import load_acquisition, load_entities
+from .fx import MissingRate, Rates
+from .intercompany import load_intercompany
+from .issues import IssueLog
+from .journals import scan_for_instructions, validate_journals
+from .mapping import Mapper, map_balances
+from .model import ZERO, GroupLine, LocalBalance
+from .reference import PipelineHalt, load_coa, load_map, load_overrides
+
+FY_START, FY_END = date(2024, 1, 1), date(2024, 12, 31)
+PRESENTATION = "GBP"
+
+# Policy 2: which rate type translates which kind of balance, per foreign entity.
+# "opening" for US equity: opening group equity (prior_year_group.csv) is the US's
+# net assets at the 31 Dec 2023 rate; we verify that tie-out in step 8.
+TRANSLATION = {
+    "USD": {"bs": "closing", "pl": "average", "equity": "opening"},
+    "INR": {"bs": "closing", "pl": "h2_average", "equity": "spot"},
+}
+MAP_FILES = {"UK": "map_uk.csv", "IN": "map_in.csv"}   # US books use group codes
+SUBLEDGER_ACCOUNTS = {"Accounts receivable (trade)": "1200", "Accounts payable (trade)": "2100"}
+TOL = Decimal("0.000001")
+
+
+@dataclass
+class Posting:
+    """One line of the consolidation, in GBP, with how it got there."""
+    step: str            # TB, JOURNAL, ADJ, CTA, ELIM, NCI
+    ref: str             # e.g. JE-001, ELIM-03
+    entity: str
+    account: str
+    amount_fc: Decimal | None
+    currency: str
+    rate: Decimal | None
+    rate_note: str
+    gbp: Decimal
+    sources: list[str]
+    note: str
+
+
+@dataclass
+class Result:
+    log: IssueLog
+    postings: list[Posting]
+    coa: dict
+    journals: list
+    eliminations: list[dict]
+    facts: dict = field(default_factory=dict)
+
+
+class Consolidation:
+    def __init__(self, data: Path, overrides: Path):
+        self.data, self.overrides_path = data, overrides
+        self.log = IssueLog()
+        self.postings: list[Posting] = []
+        self.eliminations: list[dict] = []
+        self.facts: dict = {}
+
+    # ------------------------------------------------------------------ helpers
+    def _rate(self, currency: str, kind: str):
+        return self.rates.get(PRESENTATION, currency, kind)
+
+    def _post(self, step, ref, entity, account, gbp, sources, note,
+              amount_fc=None, currency=PRESENTATION, rate=None, rate_note=""):
+        p = Posting(step, ref, entity, account, amount_fc, currency, rate, rate_note, gbp, list(sources), note)
+        self.postings.append(p)
+        return p
+
+    def _elim(self, ref: str, description: str, lines: list[tuple[str, str, Decimal, list[str], str]]):
+        """lines: (entity, account, gbp, sources, note). Must balance."""
+        total = sum((l[2] for l in lines), ZERO)
+        if abs(total) > TOL:
+            raise PipelineHalt(f"{ref} does not balance by {total}")
+        for entity, account, gbp, sources, note in lines:
+            self._post("ELIM", ref, entity, account, gbp, sources, note)
+        self.eliminations.append({"ref": ref, "description": description, "lines": lines})
+
+    # --------------------------------------------------------------------- run
+    def run(self) -> Result:
+        self.load_reference()
+        self.scan_text_files()
+        self.load_ledgers()
+        self.raw_controls()
+        self.post_journals()
+        self.split_india()
+        self.entity_adjustments()
+        self.translate()
+        self.eliminate()
+        self.allocate_nci()
+        return Result(self.log, self.postings, self.coa, self.journal_results, self.eliminations, self.facts)
+
+    # ------------------------------------------------------------- 1 reference
+    def load_reference(self):
+        d = self.data
+        self.entities = load_entities(d / "entities.csv")
+        self.coa = load_coa(d / "group_coa.csv")
+        self.overrides = load_overrides(self.overrides_path)
+        self.rates = Rates(d / "fx_rates.csv", self.log)
+        self.acq = load_acquisition(d / "acquisition_note.md")
+        self.parent = next(e for e in self.entities.values() if e.acquired is None)
+        acquired = [e for e in self.entities.values() if e.acquired and FY_START <= e.acquired <= FY_END]
+        if len(acquired) != 1:
+            raise PipelineHalt("expected exactly one in-year acquisition (India)")
+        self.sub = acquired[0]
+        if self.sub.acquired != self.acq.completion or self.sub.ownership != self.acq.interest:
+            raise PipelineHalt(f"entities.csv ({self.sub.acquired}, {self.sub.ownership}) disagrees with "
+                               f"acquisition_note.md ({self.acq.completion}, {self.acq.interest})")
+        self.opening_equity = {}
+        for line, r in read_rows(d / "prior_year_group.csv", ["group_account", "amount_gbp", "as_of"]):
+            self.opening_equity[r["group_account"]] = (Decimal(r["amount_gbp"]), f"prior_year_group.csv:L{line}")
+        spot = self._rate(self.sub.currency, "spot")
+        self.facts["acquisition_rate"] = spot
+
+    def scan_text_files(self):
+        """Report text addressed to automated tools anywhere in the inputs (journals scan their own)."""
+        for path in sorted(self.data.iterdir()):
+            if path.suffix not in (".csv", ".md"):
+                continue
+            for n, text in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                if scan_for_instructions(text):
+                    self.log.add("UNTRUSTED_INSTRUCTION_TEXT", path.name, n, None, None,
+                                 f"Text addressed to automated tools: {text.strip()!r}", "flagged",
+                                 "Treated as data; not followed.")
+
+    # --------------------------------------------------------------- 2 ledgers
+    def load_ledgers(self):
+        self.mappers, self.raw, self.lines = {}, {}, {}
+        for e in self.entities.values():
+            rows = load_map(self.data / MAP_FILES[e.id]) if e.id in MAP_FILES else None
+            self.mappers[e.id] = Mapper(e.id, rows, self.coa, self.overrides["mapping"], self.log,
+                                        MAP_FILES.get(e.id))
+            loader = ADAPTERS.get(e.tb_file)
+            if loader is None:
+                raise PipelineHalt(f"{e.source}: no adapter for {e.tb_file}")
+            self.raw[e.id] = loader(self.data / e.tb_file, self.log)
+            total = sum((b.amount for b in self.raw[e.id]), ZERO)
+            if total != 0:
+                raise PipelineHalt(f"{e.tb_file} does not balance: debits exceed credits by {total}")
+            self.lines[e.id] = map_balances(self.raw[e.id], self.mappers[e.id], e.tb_file, e.currency)
+
+    def _balance(self, entity: str, account: str) -> Decimal:
+        return sum((l.amount for l in self.lines[entity] if l.account == account), ZERO)
+
+    # ------------------------------------------------------- 3 raw controls
+    def raw_controls(self):
+        for line, r in read_rows(self.data / "subledger_controls.csv",
+                                 ["entity_id", "ledger", "currency", "control_total"]):
+            account = SUBLEDGER_ACCOUNTS.get(r["ledger"])
+            if account is None or r["entity_id"] not in self.lines:
+                self.log.add("SUBLEDGER_UNKNOWN", "subledger_controls.csv", line, None, None,
+                             f"Unknown ledger {r['ledger']!r} for {r['entity_id']!r}", "flagged", "Not checked.")
+                continue
+            ledger = abs(self._balance(r["entity_id"], account))
+            control = Decimal(r["control_total"])
+            if ledger != control:
+                self.log.add("SUBLEDGER_MISMATCH", "subledger_controls.csv", line, ledger - control,
+                             r["currency"],
+                             f"{r['entity_id']} {r['ledger']}: general ledger {ledger} vs sub-ledger {control} "
+                             f"(difference {ledger - control})", "flagged",
+                             "Ledger balance used as given; difference reported for the entity to investigate.")
+        # intercompany file vs trial balances
+        self.ic_docs = load_intercompany(self.data / "intercompany.csv", set(self.entities), self.log)
+        expected = defaultdict(Decimal)
+        for doc in self.ic_docs:
+            for ent, (booked, _ccy, _src) in doc.recorded_by.items():
+                t = doc.ic_type
+                if ent == doc.issuer:
+                    expected[(ent, t.seller_bs)] += booked
+                    expected[(ent, t.seller_pl)] -= booked
+                else:
+                    expected[(ent, t.buyer_bs)] -= booked
+                    expected[(ent, t.buyer_pl)] += booked
+        for (ent, account), exp in sorted(expected.items()):
+            tb = self._balance(ent, account)
+            if tb != exp:
+                self.log.add("IC_FILE_VS_TB", "intercompany.csv", None, tb - exp,
+                             self.entities[ent].currency,
+                             f"{ent} account {account}: trial balance {tb} vs intercompany file {exp}",
+                             "flagged", "Trial balance used; difference reported.")
+
+    # --------------------------------------------------------------- 4 journals
+    def post_journals(self):
+        balances = defaultdict(Decimal)
+        for ent, lines in self.lines.items():
+            for l in lines:
+                balances[(ent, l.account)] += l.amount
+        self.journal_results = validate_journals(
+            self.data / "adjustments.json", self.mappers,
+            {e.id: e.currency for e in self.entities.values()}, FY_START, FY_END,
+            {self.sub.id: self.sub.acquired}, balances,
+            {a.code: a.normal_balance for a in self.coa.values()},
+            {a.code: a.statement for a in self.coa.values()},
+            self.overrides["journal"], self.log)
+        for j in self.journal_results:
+            if j.status == "posted":
+                for gl in j.lines:
+                    self.lines[gl.entity].append(gl)
+
+    # ---------------------------------------------------------- 5 India split
+    def split_india(self):
+        """tb_in.csv is year-to-date from 1 April. Only P&L after the acquisition date belongs
+        to the group; P&L before it is part of the net assets acquired (pre-acquisition equity)."""
+        sub, acq = self.sub, self.acq
+        cutoff = sub.acquired.strftime("%Y-%m")
+        monthly = load_in_monthly(self.data / "in_pl_monthly.csv", self.log)
+        mapper = self.mappers[sub.id]
+        by_code = defaultdict(list)
+        for code, month, amount, source in monthly:
+            by_code[code].append((month, amount, source))
+
+        kept, pre_acq_profit = [], ZERO
+        for gl in self.lines[sub.id]:
+            if self.coa[gl.account].statement != "PL" or gl.sources[0].startswith("adjustments.json"):
+                kept.append(gl)        # balance sheet lines, and journals (all dated after acquisition)
+                continue
+            code = gl.note.split(" ", 1)[0]
+            rows = by_code.get(code)
+            if not rows or sum((r[1] for r in rows), ZERO) != gl.amount:
+                raise PipelineHalt(f"{gl.sources[0]}: India {code} cannot be split by month; "
+                                   "in_pl_monthly.csv does not add up to the trial balance")
+            pre = [r for r in rows if r[0] < cutoff]
+            post = [r for r in rows if r[0] >= cutoff]
+            pre_amt = sum((r[1] for r in pre), ZERO)
+            post_amt = sum((r[1] for r in post), ZERO)
+            pre_acq_profit -= pre_amt
+            kept.append(GroupLine(sub.id, gl.account, post_amt, sub.currency,
+                                  gl.sources + [r[2] for r in post], gl.note + f" (from {cutoff})"))
+            kept.append(GroupLine(sub.id, "3200", pre_amt, sub.currency,
+                                  gl.sources + [r[2] for r in pre],
+                                  f"pre-acquisition {gl.note} (before {cutoff})"))
+        self.lines[sub.id] = kept
+
+        # cross-check against the completion accounts in the acquisition note
+        sc = -self._balance(sub.id, "3100")
+        eq = -sum((l.amount for l in kept if l.account in ("3100", "3200")), ZERO)
+        checks = [("share capital", sc, acq.share_capital, "share_capital"),
+                  ("pre-acquisition profit", pre_acq_profit, acq.pre_acq_profit, "pre_acq_profit"),
+                  ("net assets at completion", eq, acq.net_assets, "net_assets")]
+        for label, ours, note, key in checks:
+            if ours != note:
+                raise PipelineHalt(f"India {label} from the ledgers is {ours}, but acquisition_note.md "
+                                   f"({acq.sources[key]}) says {note}")
+        self.facts["india_pre_acq_profit_inr"] = pre_acq_profit
+
+    # ------------------------------------------------- 6 entity adjustments
+    def entity_adjustments(self):
+        self.ic_in_transit = []
+        n = 0
+        for doc in self.ic_docs:
+            if doc.issuer in doc.recorded_by and doc.receiver not in doc.recorded_by:
+                recv = self.entities[doc.receiver]
+                rate = self.rates.get(recv.currency, doc.doc_currency, "closing")
+                amount = doc.doc_amount / rate.value
+                src = [doc.recorded_by[doc.issuer][2], *rate.sources]
+                n += 1
+                ref = f"ADJ-IC-{n:02d}"
+                note = (f"{doc.doc_ref} ({doc.doc_date}, {doc.doc_currency} {doc.doc_amount}) recorded by "
+                        f"{doc.issuer}, not by {doc.receiver}: in transit, booked at closing rate {rate.value}")
+                self.lines[recv.id] += [
+                    GroupLine(recv.id, doc.ic_type.buyer_pl, amount, recv.currency, src, f"{ref} {note}"),
+                    GroupLine(recv.id, doc.ic_type.buyer_bs, -amount, recv.currency, src, f"{ref} {note}")]
+                self.ic_in_transit.append({"doc": doc, "amount_fc": amount, "currency": recv.currency,
+                                           "ref": ref})
+                self.log.add("IC_IN_TRANSIT", "intercompany.csv",
+                             int(doc.recorded_by[doc.issuer][2].rsplit(":L", 1)[1]), doc.doc_amount,
+                             doc.doc_currency, note, "assumed",
+                             f"Booked by {doc.receiver} as {ref} (policy 5).")
+            elif doc.issuer not in doc.recorded_by:
+                self.log.add("IC_UNMATCHED", "intercompany.csv", None, doc.doc_amount, doc.doc_currency,
+                             f"{doc.doc_ref} recorded only by the receiver {doc.receiver}", "flagged",
+                             "Not adjusted; difference remains in the elimination.")
+
+        # policy 3: foreign-currency monetary items in an entity's own books, at closing
+        self.fx_items = []
+        for ent, raws in self.raw.items():
+            func = self.entities[ent].currency
+            for b in raws:
+                if not b.txn_currency or b.txn_currency == func or b.txn_amount is None:
+                    continue
+                group_acct = self.mappers[ent].resolve(b.local_code)[0]
+                line_no = int(b.source.rsplit(":L", 1)[1])
+                item = {"entity": ent, "balance": b, "account": group_acct, "closing_fc": None}
+                self.fx_items.append(item)
+                try:
+                    rate = self.rates.get(func, b.txn_currency, "closing")
+                except MissingRate as exc:
+                    implied = b.txn_amount / b.amount
+                    given = [r.value for (base, quote, _), r in self.rates.table.items()
+                             if {base, quote} == {func, b.txn_currency}]
+                    self.log.add("FX_RATE_MISSING", b.source.split(":")[0], line_no, b.txn_amount,
+                                 b.txn_currency,
+                                 f"{ent} {b.local_code} {b.local_name}: {b.txn_currency} {b.txn_amount} cannot be "
+                                 f"retranslated at the closing rate (policy 3): {exc}",
+                                 "assumed",
+                                 f"Carried at the ledger amount {func} {b.amount}. No rate from outside the inputs "
+                                 f"and no other rate type was used. Totals that include this balance (total assets, "
+                                 f"total equity) carry it at the ledger amount, and group profit excludes the "
+                                 f"unknown exchange difference on it. The figure for this balance alone is reported "
+                                 f"as null.")
+                    if not any(abs(implied - g) < Decimal("0.00005") for g in given):
+                        self.log.add("FX_BOOKED_RATE_UNEXPLAINED", b.source.split(":")[0], line_no, b.amount,
+                                     func,
+                                     f"{ent} {b.local_code}: ledger amount {func} {b.amount} for "
+                                     f"{b.txn_currency} {b.txn_amount} implies {implied:.4f} "
+                                     f"{b.txn_currency} per {func}, which is none of the given rates {given}",
+                                     "flagged", "Reported; the entity should explain the rate used.")
+                    continue
+                closing = b.txn_amount / rate.value
+                item["closing_fc"] = closing
+                diff = closing - b.amount
+                if diff:
+                    n += 1
+                    ref = f"ADJ-FX-{n:02d}"
+                    src = [b.source, *rate.sources]
+                    note = (f"{ref} retranslate {b.local_code} {b.local_name} {b.txn_currency} {b.txn_amount} "
+                            f"at closing {rate.value}: {b.amount} -> {closing}")
+                    self.lines[ent] += [GroupLine(ent, group_acct, diff, func, src, note),
+                                        GroupLine(ent, "7300", -diff, func, src, note)]
+                    item["diff"] = diff
+                    self.log.add("FX_NOT_RETRANSLATED", b.source.split(":")[0], line_no, diff, func,
+                                 f"{ent} {b.local_code} {b.local_name} is carried at historical rates "
+                                 f"({func} {b.amount}); at the closing rate it is {func} {closing}",
+                                 "assumed", f"Retranslated as {ref}; difference to 7300 (policy 3).")
+
+    # -------------------------------------------------------------- 7 translate
+    def translate(self):
+        self.cta = {}
+        for ent, lines in self.lines.items():
+            e = self.entities[ent]
+            for gl in lines:
+                if e.currency == PRESENTATION:
+                    self._post(self._step(gl), self._ref(gl), ent, gl.account, gl.amount, gl.sources, gl.note,
+                               gl.amount, e.currency, Decimal(1), "GBP")
+                    continue
+                acct = self.coa[gl.account]
+                kind = ("pl" if acct.statement == "PL" else "equity" if acct.account_type == "Equity" else "bs")
+                rate = self._rate(e.currency, TRANSLATION[e.currency][kind])
+                self._post(self._step(gl), self._ref(gl), ent, gl.account, gl.amount / rate.value,
+                           gl.sources + list(rate.sources), gl.note, gl.amount, e.currency, rate.value,
+                           f"{rate.rate_type} ({rate.derivation})")
+            if e.currency == PRESENTATION:
+                continue
+            cta = -sum((p.gbp for p in self.postings if p.entity == ent), ZERO)
+            self.cta[ent] = cta
+            nci_share = 1 - e.ownership
+            note = (f"translation difference on {ent} ({e.currency}): net assets at closing rate, P&L at "
+                    f"{TRANSLATION[e.currency]['pl']}, equity at {TRANSLATION[e.currency]['equity']}")
+            self._post("CTA", f"CTA-{ent}", ent, "3300", cta * e.ownership, [e.source], note + " (owners)")
+            if nci_share:
+                self._post("CTA", f"CTA-{ent}", ent, "3400", cta * nci_share, [e.source],
+                           note + f" (NCI {nci_share:%})")
+
+    @staticmethod
+    def _step(gl: GroupLine) -> str:
+        if gl.sources and gl.sources[0].startswith("adjustments.json"):
+            return "JOURNAL"
+        return "ADJ" if gl.note.startswith("ADJ-") else "TB"
+
+    @staticmethod
+    def _ref(gl: GroupLine) -> str:
+        if gl.sources and gl.sources[0].startswith("adjustments.json"):
+            return gl.note.split(" ", 1)[0]
+        return gl.note.split(" ", 1)[0] if gl.note.startswith("ADJ-") else "TB"
+
+    def _gbp(self, entity: str, account: str) -> tuple[Decimal, list[str]]:
+        ps = [p for p in self.postings if p.entity == entity and p.account == account]
+        return sum((p.gbp for p in ps), ZERO), sorted({s for p in ps for s in p.sources})
+
+    # -------------------------------------------------------------- 8 eliminate
+    def eliminate(self):
+        self._eliminate_intercompany()
+        self._eliminate_parent_investment_in_existing_sub()
+        self._eliminate_acquisition()
+
+    def _eliminate_intercompany(self):
+        pairs = sorted({(d.issuer, d.receiver, d.ic_type) for d in self.ic_docs}, key=lambda x: x[:2])
+        for i, (seller, buyer, t) in enumerate(pairs, 1):
+            recv, recv_src = self._gbp(seller, t.seller_bs)
+            pay, pay_src = self._gbp(buyer, t.buyer_bs)
+            matched = min(recv, -pay)
+            lines = [(seller, t.seller_bs, -matched, recv_src, f"eliminate {seller} receivable from {buyer}"),
+                     (buyer, t.buyer_bs, matched, pay_src, f"eliminate {buyer} payable to {seller}")]
+            self._elim(f"ELIM-IC-BAL-{i}", f"Intercompany balances {seller}/{buyer}", lines)
+            if abs(recv + pay) > TOL:
+                self.log.add("IC_BALANCE_UNRECONCILED", "intercompany.csv", None, recv + pay, PRESENTATION,
+                             f"{seller} receivable {recv} and {buyer} payable {-pay} differ after in-transit "
+                             f"items and retranslation", "flagged",
+                             "Only the matched amount eliminated; the rest stays on the balance sheet.")
+            self.facts["ic_balance"] = {"receivable_gbp": recv, "payable_gbp_after": -pay}
+
+            income, inc_src = self._gbp(seller, t.seller_pl)
+            expense, exp_src = self._gbp(buyer, t.buyer_pl)
+            fx = income + expense      # income is a credit (negative): a negative fx is a gain to 7300
+            lines = [(seller, t.seller_pl, -income, inc_src, f"eliminate {seller} income from {buyer}"),
+                     (buyer, t.buyer_pl, -expense, exp_src, f"eliminate {buyer} expense to {seller}")]
+            if fx:
+                lines.append((buyer, "7300", fx, ["group_policies.md (policy 5)"],
+                              "exchange difference on eliminating intercompany income and expense "
+                              "(income at seller's average rate, expense at buyer's booked rates)"))
+            self._elim(f"ELIM-IC-PL-{i}", f"Intercompany income and expense {seller}/{buyer}", lines)
+            self.facts["ic_pl_fx_to_7300"] = -fx   # positive = credit (gain) to 7300
+
+    def _eliminate_parent_investment_in_existing_sub(self):
+        """Investments held since before FY2024 (the UK) are eliminated together with every entity's
+        opening equity, replacing them with opening group equity from prior_year_group.csv."""
+        parent = self.parent
+        lines = []
+        for ent in self.entities.values():
+            if ent.id == self.sub.id:
+                continue
+            for acct in ("3100", "3200"):
+                amt, srcs = self._gbp(ent.id, acct)
+                lines.append((ent.id, acct, -amt, srcs, f"remove {ent.id} opening {self.coa[acct].name.lower()}"))
+        inv_acct = "1600"
+        inv_gbp, inv_src = self._gbp(parent.id, inv_acct)
+        inv_fc = sum((l.amount for l in self.lines[parent.id] if l.account == inv_acct), ZERO)
+        lines.append((parent.id, inv_acct, -inv_gbp, inv_src, "eliminate investment in Northwind UK Ltd"))
+        for acct, (amt, src) in sorted(self.opening_equity.items()):
+            if amt:
+                lines.append(("GROUP", acct, -amt, [src], f"opening group {self.coa[acct].name.lower()}"))
+        o = self._rate(parent.currency, "opening")
+        c = self._rate(parent.currency, "closing")
+        inv_fx = inv_fc / c.value - inv_fc / o.value
+        lines.append((parent.id, "3300", inv_fx, list(o.sources + c.sources),
+                      "reverse the translation difference on the eliminated investment in the UK"))
+        residual = sum((l[2] for l in lines), ZERO)
+        if abs(residual) > Decimal("0.005"):
+            raise PipelineHalt(f"Opening group equity in prior_year_group.csv does not agree with the "
+                               f"entities' opening equity less the UK investment: difference GBP {residual:.2f}")
+        # prior_year_group.csv is stated to the penny; anything under half a penny is that rounding.
+        lines.append(("GROUP", "3200", -residual, [self.opening_equity["3200"][1]],
+                      "rounding: prior_year_group.csv is stated to 2 decimal places"))
+        self.facts["opening_equity_rounding"] = -residual
+        self._elim("ELIM-EQ-1", "Investment in UK and entity opening equity against opening group equity", lines)
+
+    def _eliminate_acquisition(self):
+        sub, acq, parent = self.sub, self.acq, self.parent
+        spot = self._rate(sub.currency, "spot")
+        closing = self._rate(sub.currency, "closing")
+        eq_gbp, eq_src = ZERO, []
+        lines = []
+        for acct in ("3100", "3200"):
+            amt, srcs = self._gbp(sub.id, acct)
+            eq_gbp += amt
+            lines.append((sub.id, acct, -amt, srcs, f"remove India pre-acquisition {self.coa[acct].name.lower()}"))
+        net_assets = acq.net_assets
+        nci = (1 - acq.interest) * net_assets / spot.value
+        goodwill_fc = acq.consideration - acq.interest * net_assets
+        gw_close = goodwill_fc / closing.value
+        gw_spot = goodwill_fc / spot.value
+        inv_acct = "1610"
+        inv_gbp, inv_src = self._gbp(parent.id, inv_acct)
+        inv_fc = sum((l.amount for l in self.lines[parent.id] if l.account == inv_acct), ZERO)
+        p_spot = self._rate(parent.currency, "spot")
+        p_close = self._rate(parent.currency, "closing")
+        acq_src = [acq.sources["consideration"], acq.sources["net_assets"], acq.sources["interest"]]
+        lines += [
+            (parent.id, inv_acct, -inv_gbp, inv_src, "eliminate investment in Northwind India Pvt Ltd"),
+            ("GROUP", "3400", -nci, acq_src + list(spot.sources),
+             f"NCI at acquisition: {1 - acq.interest:%} of INR {net_assets} at spot {spot.value}"),
+            ("GROUP", "1700", gw_close, acq_src + list(closing.sources),
+             f"goodwill INR {goodwill_fc} (consideration {acq.consideration} - {acq.interest:%} of "
+             f"{net_assets}) at closing {closing.value} (policy 4)"),
+            ("GROUP", "3300", gw_spot - gw_close, list(spot.sources + closing.sources),
+             "retranslation of goodwill from acquisition rate to closing rate"),
+            (parent.id, "3300", inv_fc / p_close.value - inv_fc / p_spot.value,
+             list(p_spot.sources + p_close.sources),
+             "reverse the translation difference on the eliminated investment in India"),
+        ]
+        # The parent booked the INR consideration in USD at the spot rate, rounded to cents. The
+        # difference between that and INR consideration at the GBP/INR spot rate is shown, not hidden.
+        rounding = inv_fc / p_spot.value - acq.consideration / spot.value
+        lines.append((parent.id, "3300", rounding, inv_src + [acq.sources["consideration"]],
+                      "rounding in the parent's USD record of the INR consideration"))
+        self._elim("ELIM-ACQ-1", "Acquisition of Northwind India: investment, pre-acquisition equity, "
+                                 "goodwill and non-controlling interest", lines)
+        self.facts.update(goodwill_inr=goodwill_fc, goodwill_closing=gw_close, nci_at_acquisition=nci,
+                          goodwill_fx=gw_close - gw_spot, acq_rounding=rounding)
+
+    # ------------------------------------------------------------- 9 NCI profit
+    def allocate_nci(self):
+        sub = self.sub
+        profit = -sum((p.gbp for p in self.postings
+                       if p.entity == sub.id and self.coa[p.account].statement == "PL"), ZERO)
+        share = (1 - sub.ownership) * profit
+        self._post("NCI", "NCI-PROFIT", "GROUP", "3200", share, [sub.source],
+                   f"profit attributable to NCI: {1 - sub.ownership:%} of India post-acquisition profit {profit}")
+        self._post("NCI", "NCI-PROFIT", "GROUP", "3400", -share, [sub.source],
+                   "NCI share of India post-acquisition profit")
+        self.facts.update(india_profit_gbp=profit, profit_nci=share)
