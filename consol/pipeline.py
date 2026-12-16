@@ -459,8 +459,12 @@ class Consolidation:
             causes = [p for p in self.postings
                       if p.entity == buyer and p.account == t.buyer_bs and p.step == "ADJ"]
             before = recv - booked
+            explained = -sum((p.gbp for p in causes), ZERO)
+            self.facts["ic_difference"] = {
+                "seller": seller, "buyer": buyer, "receivable": recv, "booked_payable": booked,
+                "before": before, "remaining": before - explained,
+                "causes": [(p.ref, -p.gbp, p.note.split(" ", 1)[1]) for p in causes]}
             if abs(before) > TOL:
-                explained = -sum((p.gbp for p in causes), ZERO)
                 cause_text = "; ".join(f"{p.ref} {-p.gbp:.2f}: {p.note.split(' ', 1)[1]}" for p in causes)
                 self.log.add("IC_DIFFERENCE_RESOLVED", "intercompany.csv", None, before, PRESENTATION,
                              f"{seller} receivable from {buyer} GBP {recv:.2f} at closing vs {buyer} payable as "

@@ -94,15 +94,42 @@ def write_journals(out: Path, res) -> None:
                         " | ".join(j.reasons), f"adjustments.json:L{j.line}"])
 
 
-def control_figures(res, s: dict) -> dict:
+def money(x) -> str:
+    return f"{st.r2(x):,.2f}"
+
+
+def control_figures(cons, res, s: dict) -> dict:
+    """Exactly the 12 keys from the brief. A figure is a number; a figure that cannot be
+    determined is {"value": null, "reason": ...}. All text is built from this run's values."""
     jc = Counter(j.status for j in res.journals)
-    ic_transit = sum((t["amount_fc"] for t in res.facts.get("ic_in_transit", [])), ZERO)
-    sgd = [i for i in res.facts.get("fx_items", []) if i["balance"].txn_currency == "SGD"]
-    payable_fx = sum((i.get("diff", ZERO) for i in res.facts.get("fx_items", [])
-                      if i["account"] == "2150"), ZERO) * -1
-    cf = {
-        "bundle_id": BUNDLE,
-        "currency": "GBP",
+    ic_transit = sum((t["amount_fc"] for t in cons.ic_in_transit), ZERO)
+    payable_fx = -sum((i.get("diff", ZERO) for i in cons.fx_items if i["account"] == "2150"), ZERO)
+    ic = res.facts.get("ic_difference")
+    if ic:
+        causes = "; ".join(f"{ref} GBP {money(amt)}: {note}" for ref, amt, note in ic["causes"])
+        explanation = (f"{ic['seller']} receivable from {ic['buyer']} GBP {money(ic['receivable'])} at the closing "
+                       f"rate vs {ic['buyer']} payable as booked GBP {money(ic['booked_payable'])}: difference GBP "
+                       f"{money(ic['before'])}. Resolved by {causes}. Remaining: GBP {money(ic['remaining'])}.")
+    else:
+        explanation = "No intercompany balances."
+
+    sgd = [i for i in cons.fx_items if i["balance"].txn_currency == "SGD"]
+    if sgd and sgd[0]["closing_fc"] is not None:
+        sgd_value = st.r2(sgd[0]["closing_fc"])
+    elif sgd:
+        b = sgd[0]["balance"]
+        given = sorted({k for (base, quote, k) in cons.rates.table if {base, quote} == {"GBP", "SGD"}})
+        sgd_value = {"value": None, "reason": (
+            f"fx_rates.csv has no GBP/SGD closing rate (given for GBP/SGD: {', '.join(given) or 'none'}) and no "
+            f"two closing rates to derive one (policy 2). Policy 3 requires the closing rate, so the balance "
+            f"cannot be translated; no other rate type and no outside rate is used. The UK ledger carries GBP "
+            f"{money(b.amount)} for SGD {money(b.txn_amount)} (implied {b.txn_amount / b.amount:.4f} SGD per GBP, "
+            f"matching no given rate). total_assets and total_equity include the balance at that ledger amount; "
+            f"see issues.json FX_RATE_MISSING.")}
+    else:
+        sgd_value = {"value": None, "reason": "The UK trial balance has no SGD balance."}
+
+    return {
         "group_revenue": st.r2(s["revenue"]),
         "group_profit": st.r2(s["profit"]),
         "profit_owners": st.r2(s["profit_owners"]),
@@ -118,28 +145,15 @@ def control_figures(res, s: dict) -> dict:
                 "invoice_in_transit": st.r2(ic_transit),
                 "uk_payable_not_retranslated_at_closing": st.r2(payable_fx),
             },
-            "explanation": ("US receivable USD 640,000 = GBP 510,774.14 at closing; UK payable as booked "
-                            "GBP 490,707.72. Difference resolved by (1) INV-US-2291 USD 10,160 recorded by US "
-                            "on 31 Dec but not by UK, booked by UK at closing (policy 5), and (2) the UK's "
-                            "USD 629,840 payable held at historical rates, retranslated at closing (policy 3)."),
+            "explanation": explanation,
             "income_expense_fx_to_7300": st.r2(res.facts["ic_pl_fx_to_7300"]),
-            "income_expense_note": ("On eliminating management fees, US income at the FY average rate "
-                                    "exceeds UK expense at booked rates by this amount; credited to 7300 "
-                                    "(policy 5). Not part of the balance difference above."),
+            "income_expense_note": ("On eliminating management fees, the seller's income at its average rate "
+                                    "and the buyer's expense at booked rates differ by this amount; credited "
+                                    "to 7300 (policy 5). Not part of the balance difference above."),
         },
-        "sgd_bank_gbp": None,
+        "sgd_bank_gbp": sgd_value,
         "journals": {"posted": jc["posted"], "rejected": jc["rejected"], "held": jc["held"]},
-        "reasons": {},
     }
-    if sgd and sgd[0]["closing_fc"] is not None:
-        cf["sgd_bank_gbp"] = st.r2(sgd[0]["closing_fc"])
-    else:
-        cf["reasons"]["sgd_bank_gbp"] = (
-            "fx_rates.csv has no GBP/SGD closing rate (only opening and FY average) and no SGD rate "
-            "against any other currency to derive one (policy 2). Policy 3 requires the closing rate. "
-            "Not estimated. The UK ledger carries GBP 23,010.00 (implied rate 1.7384, matching no given "
-            "rate); total_assets and total_equity include the balance at that ledger amount; see issues.json.")
-    return cf
 
 
 OUTPUT_FILES = ["consolidated_tb.csv", "consolidated_tb_detail.csv", "balance_sheet.json", "profit_and_loss.json",
@@ -155,9 +169,7 @@ def clear_outputs(out: Path) -> None:
 
 
 def null_control_figures(reason: str) -> dict:
-    cf = {k: None for k in CONTROL_KEYS}
-    cf.update(bundle_id=BUNDLE, reasons={k: reason for k in CONTROL_KEYS})
-    return cf
+    return {k: {"value": None, "reason": reason} for k in CONTROL_KEYS}
 
 
 def halt(out: Path, log, message: str) -> int:
@@ -188,8 +200,6 @@ def main(argv=None) -> int:
         traceback.print_exc()
         halt(out, cons.log, f"unexpected error ({type(exc).__name__}: {exc}); this is a defect to fix")
         return 3
-    res.facts["ic_in_transit"] = cons.ic_in_transit
-    res.facts["fx_items"] = cons.fx_items
 
     opening = {k: v[0] for k, v in cons.opening_equity.items()}
     s = st.build(res, opening)
@@ -236,7 +246,9 @@ def main(argv=None) -> int:
     write_journals(out, res)
     write_json(out / "issues.json", {"bundle_id": BUNDLE, "status": "completed",
                                      "summary": dict(actions), "issues": res.log.to_json()})
-    write_json(out / CONTROL_FILE, control_figures(res, s))
+    cf = control_figures(cons, res, s)
+    assert list(cf) == CONTROL_KEYS, "control figures must use exactly the brief's 12 keys"
+    write_json(out / CONTROL_FILE, cf)
     write_json(out / "validation_report.json", report)
 
     print(f"Outputs written to {out}")

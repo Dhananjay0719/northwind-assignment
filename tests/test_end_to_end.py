@@ -36,8 +36,10 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(cf["intercompany_difference"]["causes"],
                          {"invoice_in_transit": 8108.54, "uk_payable_not_retranslated_at_closing": 11957.88})
         self.assertEqual(cf["intercompany_difference"]["income_expense_fx_to_7300"], 1966.21)
-        self.assertIsNone(cf["sgd_bank_gbp"])
-        self.assertIn("sgd_bank_gbp", cf["reasons"])
+        self.assertEqual(list(cf), run.CONTROL_KEYS)
+        self.assertIsNone(cf["sgd_bank_gbp"]["value"])
+        self.assertIn("no GBP/SGD closing rate", cf["sgd_bank_gbp"]["reason"])
+        self.assertIn("GBP 23,010.00", cf["sgd_bank_gbp"]["reason"])
         self.assertEqual(cf["journals"], {"posted": 13, "rejected": 2, "held": 5})
         self.assertEqual(round(cf["profit_owners"] + cf["profit_nci"], 2), cf["group_profit"])
 
@@ -85,7 +87,9 @@ class TestEndToEnd(unittest.TestCase):
             (data / "fx_rates.csv").write_text("".join(l for l in lines if "GBP,USD,closing" not in l))
             code, cf, issues, _ = consolidate(data=data)
         self.assertEqual(code, 2)
-        self.assertIsNone(cf["group_revenue"])
+        self.assertEqual(list(cf), run.CONTROL_KEYS)
+        self.assertIsNone(cf["group_revenue"]["value"])
+        self.assertIn("halted", cf["group_revenue"]["reason"])
         self.assertEqual(issues["status"], "halted")
 
 
@@ -102,13 +106,13 @@ class TestBrokenInputs(unittest.TestCase):
         code, cf, issues, _ = self._with_file("tb_uk.csv", lambda t: t.replace("balance", "bal", 1))
         self.assertEqual(code, 2)
         self.assertIn("missing columns", issues["issues"][-1]["description"])
-        self.assertIsNone(cf["total_assets"])
+        self.assertIsNone(cf["total_assets"]["value"])
 
     def test_corrupt_journal_file_fails_closed(self):
         code, cf, issues, _ = self._with_file("adjustments.json", lambda t: t[:-20])
         self.assertEqual(code, 3)
         self.assertEqual(issues["status"], "halted")
-        self.assertIsNone(cf["group_profit"])
+        self.assertIsNone(cf["group_profit"]["value"])
 
 
 class TestFailClosed(unittest.TestCase):
@@ -134,7 +138,7 @@ class TestFailClosed(unittest.TestCase):
                          "consolidated_tb.csv", "eliminations.csv"):
                 self.assertFalse((out / name).exists(), name)
             cf = json.loads((out / "control_figures_db.json").read_text())
-            self.assertIsNone(cf["group_revenue"])
+            self.assertIsNone(cf["group_revenue"]["value"])
             self.assertEqual(json.loads((out / "issues.json").read_text())["status"], "validation_failed")
 
 

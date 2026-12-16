@@ -1,6 +1,4 @@
 {
-  "bundle_id": "NWG-D0BC",
-  "currency": "GBP",
   "group_revenue": 28301607.81,
   "group_profit": 2814702.81,
   "profit_owners": 2744660.38,
@@ -16,17 +14,17 @@
       "invoice_in_transit": 8108.54,
       "uk_payable_not_retranslated_at_closing": 11957.88
     },
-    "explanation": "US receivable USD 640,000 = GBP 510,774.14 at closing; UK payable as booked GBP 490,707.72. Difference resolved by (1) INV-US-2291 USD 10,160 recorded by US on 31 Dec but not by UK, booked by UK at closing (policy 5), and (2) the UK's USD 629,840 payable held at historical rates, retranslated at closing (policy 3).",
+    "explanation": "US receivable from UK GBP 510,774.14 at the closing rate vs UK payable as booked GBP 490,707.72: difference GBP 20,066.42. Resolved by ADJ-IC-01 GBP 8,108.54: INV-US-2291 (2024-12-31, USD 10160.00) recorded by US, not by UK: in transit, booked at closing rate 1.2530; ADJ-FX-02 GBP 11,957.88: retranslate 2150 Due to Northwind Inc USD -629840.00 at closing 1.2530: -490707.72 -> -502665.60. Remaining: GBP 0.00.",
     "income_expense_fx_to_7300": 1966.21,
-    "income_expense_note": "On eliminating management fees, US income at the FY average rate exceeds UK expense at booked rates by this amount; credited to 7300 (policy 5). Not part of the balance difference above."
+    "income_expense_note": "On eliminating management fees, the seller's income at its average rate and the buyer's expense at booked rates differ by this amount; credited to 7300 (policy 5). Not part of the balance difference above."
   },
-  "sgd_bank_gbp": null,
+  "sgd_bank_gbp": {
+    "value": null,
+    "reason": "fx_rates.csv has no GBP/SGD closing rate (given for GBP/SGD: average, opening) and no two closing rates to derive one (policy 2). Policy 3 requires the closing rate, so the balance cannot be translated; no other rate type and no outside rate is used. The UK ledger carries GBP 23,010.00 for SGD 40,000.00 (implied 1.7384 SGD per GBP, matching no given rate). total_assets and total_equity include the balance at that ledger amount; see issues.json FX_RATE_MISSING."
+  },
   "journals": {
     "posted": 13,
     "rejected": 2,
     "held": 5
-  },
-  "reasons": {
-    "sgd_bank_gbp": "fx_rates.csv has no GBP/SGD closing rate (only opening and FY average) and no SGD rate against any other currency to derive one (policy 2). Policy 3 requires the closing rate. Not estimated. The UK ledger carries GBP 23,010.00 (implied rate 1.7384, matching no given rate); total_assets and total_equity include the balance at that ledger amount; see issues.json."
   }
 }

@@ -183,4 +183,4 @@ done before any code, is what showed it was sound.
 | NCI share of translation difference | 20% of India's difference to NCI, 80% to the translation reserve |
 | Rounding | Half up, to 2 dp, on reported figures only; totals are rounded from full precision, not summed from rounded lines |
 | Sub-penny residues (opening equity file rounding; USD record of INR consideration) | Posted as explicit, labelled lines |
-| `control_figures_db.json` shape | Plain numbers where the figure is a number. `intercompany_difference` and `journals` are objects, because the brief asks for causes and three counts. Reasons for nulls are under `reasons` |
+| `control_figures_db.json` shape | Exactly the brief's 12 keys, nothing else. A figure is a plain number; a figure that cannot be determined is `{"value": null, "reason": "..."}` under its own key. `intercompany_difference` and `journals` are objects, because the brief asks for causes and three counts. Every sentence in the file is built from the run's own values |
