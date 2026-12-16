@@ -135,13 +135,18 @@ caught, and the commit that fixed it.
    `issues.json`, although the architecture says a header mismatch halts. Committed in
    `9ed74ba`. Caught when checking the claims in `ARCHITECTURE.md` against the code. Fixed
    in **`1df0cb2`**, which also makes any other unexpected error fail closed (exit 3).
-6. Caught in review before the first commit, so there is no separate fix commit:
+6. **A wrong figure in a written reason.** The JE-018 hold reason in `overrides.toml` said
+   India's October–December finance costs were INR 3.264m; `in_pl_monthly.csv` gives 3.328m
+   (1.088m + 1.088m + 1.152m). The decision is unaffected; the evidence quoted for it was
+   wrong, and it flowed into `issues.json` and `journals.csv`. Committed in `b2faaee`.
+   Caught in my review of the drafts. Fixed in the commit "Correct the Oct-Dec finance-cost figure in the JE-018 hold reason".
+7. Caught in review before the first commit, so there is no separate fix commit:
    - the 7300 line of the intercompany income/expense elimination had the wrong sign, so the
      entry would not have balanced;
    - a sub-penny rounding difference was being absorbed silently into the translation
      reserve instead of shown as its own line;
    - the intercompany balance check flagged precision noise of 10⁻³⁴ as a difference.
-7. **Analysis.** In its first review of the data it missed that JE-009 reverses more than
+8. **Analysis.** In its first review of the data it missed that JE-009 reverses more than
    the UK accrual balance holds, and that JE-016 would break India's agreement with its
    payables sub-ledger. I caught both.
 
