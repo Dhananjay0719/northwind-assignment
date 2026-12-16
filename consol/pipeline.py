@@ -408,7 +408,7 @@ class Consolidation:
                     item["diff"] = diff
                     self.log.add("FX_NOT_RETRANSLATED", b.source.split(":")[0], line_no, diff, func,
                                  f"{ent} {b.local_code} {b.local_name} is carried at historical rates "
-                                 f"({func} {b.amount}); at the closing rate it is {func} {closing}",
+                                 f"({func} {b.amount}); at the closing rate it is {func} {closing:.2f}",
                                  "assumed", f"Retranslated as {ref}; difference to 7300 (policy 3).")
 
     # -------------------------------------------------------------- 7 translate

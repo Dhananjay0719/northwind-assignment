@@ -190,7 +190,7 @@
       "line": 10,
       "amount": -11957.88,
       "currency": "GBP",
-      "description": "UK 2150 Due to Northwind Inc is carried at historical rates (GBP -490707.72); at the closing rate it is GBP -502665.6025538707102952913008778930566640",
+      "description": "UK 2150 Due to Northwind Inc is carried at historical rates (GBP -490707.72); at the closing rate it is GBP -502665.60",
       "action": "assumed",
       "detail": "Retranslated as ADJ-FX-02; difference to 7300 (policy 3)."
     },
