@@ -74,6 +74,28 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(issues["status"], "halted")
 
 
+class TestBrokenInputs(unittest.TestCase):
+    def _with_file(self, name, transform):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / "data"
+            shutil.copytree(ROOT / "data", data)
+            path = data / name
+            path.write_text(transform(path.read_text()))
+            return consolidate(data=data)
+
+    def test_renamed_column_halts(self):
+        code, cf, issues, _ = self._with_file("tb_uk.csv", lambda t: t.replace("balance", "bal", 1))
+        self.assertEqual(code, 2)
+        self.assertIn("missing columns", issues["issues"][-1]["description"])
+        self.assertIsNone(cf["total_assets"])
+
+    def test_corrupt_journal_file_fails_closed(self):
+        code, cf, issues, _ = self._with_file("adjustments.json", lambda t: t[:-20])
+        self.assertEqual(code, 3)
+        self.assertEqual(issues["status"], "halted")
+        self.assertIsNone(cf["group_profit"])
+
+
 class TestFailClosed(unittest.TestCase):
     def test_failed_check_writes_no_statements_and_removes_stale_ones(self):
         from decimal import Decimal

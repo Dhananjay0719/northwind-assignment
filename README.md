@@ -22,6 +22,7 @@ nothing stale can be mistaken for a current result. Exit codes:
 | 0 | Outputs written; all integrity checks and independent recomputations passed |
 | 1 | A validation check failed: **no statements are written** (fail closed). Only `issues.json`, `validation_report.json` and the control figures (all `null`, with the reason) |
 | 2 | Halted on a problem that needs a human; `issues.json` says what, control figures are `null` with the reason |
+| 3 | Unexpected error (a defect, or an input nobody anticipated). Fails closed the same way; the traceback is printed |
 
 Options: `--data DIR` (default `data/`), `--overrides FILE` (default `overrides.toml`),
 `--out DIR` (default `output/`).

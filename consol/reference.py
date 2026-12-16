@@ -6,13 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .adapters import read_rows
-
-
-class PipelineHalt(Exception):
-    """A problem that makes consolidation impossible without a human decision.
-
-    The run stops, issues.json is still written, and no statements are produced.
-    """
+from .model import PipelineHalt  # noqa: F401  (re-exported)
 
 
 @dataclass(frozen=True)

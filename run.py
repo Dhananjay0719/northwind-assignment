@@ -3,7 +3,8 @@
     python3 run.py [--data DIR] [--overrides FILE] [--out DIR]
 
 Exit codes: 0 all checks passed, outputs written; 1 a validation check failed, so no
-statements were written (fail closed); 2 the run halted on a problem that needs a human.
+statements were written (fail closed); 2 the run halted on a problem that needs a human;
+3 an unexpected error (a defect), also failing closed.
 In cases 1 and 2 only issues.json, the control figures (all null, with the reason) and,
 for 1, validation_report.json are written.
 """
@@ -13,6 +14,7 @@ import argparse
 import csv
 import json
 import sys
+import traceback
 from collections import Counter, defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -182,6 +184,10 @@ def main(argv=None) -> int:
         res = cons.run()
     except PipelineHalt as exc:
         return halt(out, cons.log, str(exc))
+    except Exception as exc:   # a defect or an input we did not anticipate: still fail closed
+        traceback.print_exc()
+        halt(out, cons.log, f"unexpected error ({type(exc).__name__}: {exc}); this is a defect to fix")
+        return 3
     res.facts["ic_in_transit"] = cons.ic_in_transit
     res.facts["fx_items"] = cons.fx_items
 

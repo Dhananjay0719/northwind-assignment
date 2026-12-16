@@ -16,6 +16,13 @@ ZERO = Decimal("0")
 CENT = Decimal("0.01")
 
 
+class PipelineHalt(Exception):
+    """A problem that makes consolidation impossible without a human decision.
+
+    The run stops, issues.json is still written, and no statements are produced.
+    """
+
+
 def src(file: str, line: int) -> str:
     """Canonical source reference, e.g. 'tb_uk.csv:L5' (line 1 is the header)."""
     return f"{file}:L{line}"

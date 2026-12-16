@@ -15,11 +15,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .issues import IssueLog
-from .model import LocalBalance, src
+from .model import LocalBalance, PipelineHalt, src
 
 
-class AdapterError(Exception):
-    """The file is not in the format this adapter understands. Fatal: we stop."""
+class AdapterError(PipelineHalt):
+    """The file is not in the format this adapter understands. The run halts."""
 
 
 def read_rows(path: Path, expected_header: list[str]) -> list[tuple[int, dict]]:
