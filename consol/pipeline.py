@@ -28,7 +28,7 @@ from pathlib import Path
 from .adapters import ADAPTERS, load_in_monthly, read_rows
 from .entities import load_acquisition, load_entities
 from .fx import MissingRate, Rates
-from .intercompany import load_intercompany
+from .intercompany import IC_TYPES, load_intercompany
 from .issues import IssueLog
 from .journals import scan_for_instructions, validate_journals
 from .mapping import Mapper, map_balances
@@ -47,6 +47,8 @@ TRANSLATION = {
 }
 MAP_FILES = {"UK": "map_uk.csv", "IN": "map_in.csv"}   # US books use group codes
 SUBLEDGER_ACCOUNTS = {"Accounts receivable (trade)": "1200", "Accounts payable (trade)": "2100"}
+# Intercompany balance-sheet accounts: reconciled document by document, not by booked rate.
+IC_ACCOUNTS = {a for t in IC_TYPES.values() for a in (t.seller_bs, t.buyer_bs)}
 TOL = Decimal("0.000001")
 PENNY = Decimal("0.01")
 
@@ -364,9 +366,7 @@ class Consolidation:
                 try:
                     rate = self.rates.get(func, b.txn_currency, "closing")
                 except MissingRate as exc:
-                    implied = b.txn_amount / b.amount
-                    given = [r.value for (base, quote, _), r in self.rates.table.items()
-                             if {base, quote} == {func, b.txn_currency}]
+                    rate = None
                     self.log.add("FX_RATE_MISSING", b.source.split(":")[0], line_no, b.txn_amount,
                                  b.txn_currency,
                                  f"{ent} {b.local_code} {b.local_name}: {b.txn_currency} {b.txn_amount} cannot be "
@@ -377,6 +377,14 @@ class Consolidation:
                                  f"total equity) carry it at the ledger amount, and group profit excludes the "
                                  f"unknown exchange difference on it. The figure for this balance alone is reported "
                                  f"as null.")
+                # The rate the entity booked at is checked whether or not a closing rate exists: an
+                # unexplained booking stays unexplained after retranslation. Intercompany accounts are
+                # exempt: they sum invoices booked at different spot rates, and are reconciled to
+                # intercompany.csv invoice by invoice instead.
+                if group_acct not in IC_ACCOUNTS:
+                    implied = b.txn_amount / b.amount
+                    given = [r.value for (base, quote, _), r in self.rates.table.items()
+                             if {base, quote} == {func, b.txn_currency}]
                     if not any(abs(implied - g) < Decimal("0.00005") for g in given):
                         self.log.add("FX_BOOKED_RATE_UNEXPLAINED", b.source.split(":")[0], line_no, b.amount,
                                      func,
@@ -384,6 +392,7 @@ class Consolidation:
                                      f"{b.txn_currency} {b.txn_amount} implies {implied:.4f} "
                                      f"{b.txn_currency} per {func}, which is none of the given rates {given}",
                                      "flagged", "Reported; the entity should explain the rate used.")
+                if rate is None:
                     continue
                 closing = b.txn_amount / rate.value
                 item["closing_fc"] = closing

@@ -69,6 +69,10 @@ class TestEndToEnd(unittest.TestCase):
         self.assertIn("\n4200,", tb)                         # still in the trial balance
         self.assertIn("4200", " ".join(pl["notes"]))
 
+    def test_booked_rate_checked_on_sgd_bank_but_not_on_intercompany_payable(self):
+        flagged = [i for i in self.issues["issues"] if i["code"] == "FX_BOOKED_RATE_UNEXPLAINED"]
+        self.assertEqual([(i["file"], i["line"]) for i in flagged], [("tb_uk.csv", 3)])
+
     def test_every_unposted_journal_is_blocked(self):
         journal_issues = [i for i in self.issues["issues"] if i["code"].startswith("JOURNAL_")]
         self.assertEqual(len(journal_issues), 7)       # 2 rejected + 5 held
@@ -93,7 +97,9 @@ class TestEndToEnd(unittest.TestCase):
             code, cf, issues, _ = consolidate(data=data)
         self.assertEqual(code, 0)
         self.assertEqual(cf["sgd_bank_gbp"], round(40000 / 1.7, 2))
-        self.assertNotIn("FX_RATE_MISSING", [i["code"] for i in issues["issues"]])
+        codes = [i["code"] for i in issues["issues"]]
+        self.assertNotIn("FX_RATE_MISSING", codes)
+        self.assertIn("FX_BOOKED_RATE_UNEXPLAINED", codes)    # 1.7384 is still unexplained
 
     def test_removing_a_rate_the_statements_need_halts_with_nulls(self):
         with tempfile.TemporaryDirectory() as d:
