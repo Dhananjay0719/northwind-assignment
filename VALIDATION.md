@@ -30,8 +30,10 @@ penny fails the run closed.
 
 ### b. A third, separate calculation: my own sketch
 
-Before writing the pipeline I computed the control figures in a separate quick script. Two
-judgment calls differ: the sketch posted JE-018 and JE-020, and the pipeline holds them
+Before this repository existed, I computed reference figures in an earlier, separate Claude
+Code session: the same session in which I analysed the data and wrote my clarifying
+questions. That session's transcript, in `transcripts/`, is the record of the sketch. The
+sketch was not recreated after the fact. Two judgment calls differ: the sketch posted JE-018 and JE-020, and the pipeline holds them
 (`DECISIONS.md` 3). Every difference between the two is exactly the effect of those two
 journals (INR 4.95m of expense: 2.7m interest + 2.25m depreciation):
 
@@ -47,6 +49,8 @@ journals (INR 4.95m of expense: 2.7m interest + 2.25m depreciation):
 | total_assets | 28,575,272.95 | 28,596,245.74 | 20,972.79 | JE-020's 2.25m credit to accumulated depreciation ÷ closing = 20,972.79 |
 
 ### c. Hand checks before any code
+
+Done across both sessions in `transcripts/`.
 
 - All three trial balances balance. India's monthly P&L adds up to its trial balance line by
   line.
@@ -139,7 +143,7 @@ caught, and the commit that fixed it.
    India's October–December finance costs were INR 3.264m; `in_pl_monthly.csv` gives 3.328m
    (1.088m + 1.088m + 1.152m). The decision is unaffected; the evidence quoted for it was
    wrong, and it flowed into `issues.json` and `journals.csv`. Committed in `b2faaee`.
-   Caught in my review of the drafts. Fixed in the commit "Correct the Oct-Dec finance-cost figure in the JE-018 hold reason".
+   Caught in my review of the drafts. Fixed in **`3b192da`**.
 7. Caught in review before the first commit, so there is no separate fix commit:
    - the 7300 line of the intercompany income/expense elimination had the wrong sign, so the
      entry would not have balanced;
