@@ -51,7 +51,7 @@ class TestEndToEnd(unittest.TestCase):
         rows = by_code["TB_ACCOUNT_ON_SEVERAL_ROWS"]
         self.assertEqual((rows["file"], rows["line"], rows["amount"]), ("tb_uk.csv", 18, 1625000.00))
         ic = by_code["IC_DIFFERENCE_RESOLVED"]
-        self.assertEqual(ic["amount"], 20066.42)
+        self.assertEqual((ic["file"], ic["line"], ic["amount"]), ("tb_us.csv", 4, 20066.42))
         self.assertIn("remaining 0.00", ic["detail"])
 
     def test_no_negative_zero_and_no_nil_lines_on_statements(self):

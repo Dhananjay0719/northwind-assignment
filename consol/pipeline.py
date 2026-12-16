@@ -487,8 +487,12 @@ class Consolidation:
                 "before": before, "remaining": before - explained,
                 "causes": [(p.ref, -p.gbp, p.note.split(" ", 1)[1]) for p in causes]}
             if abs(before) > TOL:
+                # Point at the seller's receivable row in its trial balance: the balance the difference is measured against.
+                recv_row = next(l.sources[0] for l in self.lines[seller]
+                                if l.account == t.seller_bs and ":L" in l.sources[0])
+                recv_file, recv_line = recv_row.rsplit(":L", 1)
                 cause_text = "; ".join(f"{p.ref} {-p.gbp:.2f}: {p.note.split(' ', 1)[1]}" for p in causes)
-                self.log.add("IC_DIFFERENCE_RESOLVED", "intercompany.csv", None, before, PRESENTATION,
+                self.log.add("IC_DIFFERENCE_RESOLVED", recv_file, int(recv_line), before, PRESENTATION,
                              f"{seller} receivable from {buyer} GBP {recv:.2f} at closing vs {buyer} payable as "
                              f"booked GBP {booked:.2f}: difference GBP {before:.2f}",
                              "assumed",

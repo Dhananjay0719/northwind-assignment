@@ -197,8 +197,8 @@
     {
       "id": "ISS-018",
       "code": "IC_DIFFERENCE_RESOLVED",
-      "file": "intercompany.csv",
-      "line": null,
+      "file": "tb_us.csv",
+      "line": 4,
       "amount": 20066.42,
       "currency": "GBP",
       "description": "US receivable from UK GBP 510774.14 at closing vs UK payable as booked GBP 490707.72: difference GBP 20066.42",
