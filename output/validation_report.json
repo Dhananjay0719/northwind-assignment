@@ -1,0 +1,200 @@
+{
+  "integrity": [
+    {
+      "check": "consolidated trial balance sums to zero",
+      "difference": "0E-33",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "balance sheet balances (assets - liabilities - equity)",
+      "difference": "0E-32",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "account 1250 is zero after elimination",
+      "difference": "1E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "account 2150 is zero after elimination",
+      "difference": "0E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "account 4200 is zero after elimination",
+      "difference": "0E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "account 6300 is zero after elimination",
+      "difference": "0E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "account 1600 is zero after elimination",
+      "difference": "0E-33",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "account 1610 is zero after elimination",
+      "difference": "0E-33",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "changes in equity adds up: share_capital",
+      "difference": "0.0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "changes in equity adds up: retained_earnings",
+      "difference": "-0.0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "changes in equity adds up: translation_reserve",
+      "difference": "0.0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "changes in equity adds up: non_controlling_interest",
+      "difference": "0.0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "ELIM-IC-BAL-1 balances",
+      "difference": "0E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "ELIM-IC-PL-1 balances",
+      "difference": "0E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "ELIM-EQ-1 balances",
+      "difference": "0E-34",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "ELIM-ACQ-1 balances",
+      "difference": "-1E-33",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "every posting has at least one source row",
+      "difference": "0",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "independent_recomputation": [
+    {
+      "figure": "group_revenue",
+      "pipeline": "28301607.810421",
+      "independent": "28301607.810421",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "group_profit",
+      "pipeline": "2814702.814946",
+      "independent": "2814702.814946",
+      "difference": "-0E-9",
+      "passed": true
+    },
+    {
+      "figure": "profit_owners",
+      "pipeline": "2744660.381291",
+      "independent": "2744660.381291",
+      "difference": "-0E-9",
+      "passed": true
+    },
+    {
+      "figure": "profit_nci",
+      "pipeline": "70042.433655",
+      "independent": "70042.433655",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "nci_closing",
+      "pipeline": "1334335.553094",
+      "independent": "1334335.553094",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "goodwill_closing",
+      "pipeline": "1375815.072557",
+      "independent": "1375815.072557",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "translation_reserve_movement",
+      "pipeline": "43881.363754",
+      "independent": "43881.363754",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "total_equity",
+      "pipeline": "18389975.224298",
+      "independent": "18389975.224298",
+      "difference": "-0E-9",
+      "passed": true
+    },
+    {
+      "figure": "total_assets",
+      "pipeline": "28596245.735808",
+      "independent": "28596245.735808",
+      "difference": "-0E-9",
+      "passed": true
+    },
+    {
+      "figure": "ic_pl_fx_to_7300",
+      "pipeline": "1966.213108",
+      "independent": "1966.213108",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "opening_equity_vs_prior_year_file",
+      "pipeline": "0.000000",
+      "independent": "-0.003841",
+      "difference": "0.003841320",
+      "passed": true
+    },
+    {
+      "figure": "ic_in_transit_gbp",
+      "pipeline": "8108.539505",
+      "independent": "8108.539505",
+      "difference": "0E-9",
+      "passed": true
+    },
+    {
+      "figure": "ic_payable_retranslation",
+      "pipeline": "11957.882554",
+      "independent": "11957.882554",
+      "difference": "0E-9",
+      "passed": true
+    }
+  ],
+  "passed": true
+}

@@ -1,0 +1,86 @@
+{
+  "entity": "Northwind Group",
+  "as_at": "2024-12-31",
+  "currency": "GBP",
+  "assets": [
+    {
+      "account": "1100",
+      "name": "Cash and cash equivalents",
+      "amount": 7810225.9
+    },
+    {
+      "account": "1200",
+      "name": "Trade receivables",
+      "amount": 6665436.66
+    },
+    {
+      "account": "1250",
+      "name": "Intercompany receivables",
+      "amount": 0.0
+    },
+    {
+      "account": "1300",
+      "name": "Inventory",
+      "amount": 3218502.18
+    },
+    {
+      "account": "1400",
+      "name": "Prepayments",
+      "amount": 497942.01
+    },
+    {
+      "account": "1500",
+      "name": "Property, plant and equipment - cost",
+      "amount": 13174020.23
+    },
+    {
+      "account": "1510",
+      "name": "Property, plant and equipment - accumulated depreciation",
+      "amount": -4145696.32
+    },
+    {
+      "account": "1700",
+      "name": "Goodwill",
+      "amount": 1375815.07
+    }
+  ],
+  "total_assets": 28596245.74,
+  "liabilities": [
+    {
+      "account": "2100",
+      "name": "Trade payables",
+      "amount": 4104779.23
+    },
+    {
+      "account": "2200",
+      "name": "Accruals",
+      "amount": 936367.05
+    },
+    {
+      "account": "2300",
+      "name": "Deferred income",
+      "amount": 483272.15
+    },
+    {
+      "account": "2400",
+      "name": "Income tax payable",
+      "amount": 770007.16
+    },
+    {
+      "account": "2500",
+      "name": "Borrowings",
+      "amount": 3911844.93
+    }
+  ],
+  "total_liabilities": 10206270.51,
+  "net_assets": 18389975.22,
+  "equity": {
+    "share_capital": 1250000.0,
+    "retained_earnings": 15349408.31,
+    "translation_reserve": 456231.36,
+    "equity_attributable_to_owners_of_the_parent": 17055639.67,
+    "non_controlling_interest": 1334335.55
+  },
+  "total_equity": 18389975.22,
+  "check_net_assets_minus_equity": 0.0
+}

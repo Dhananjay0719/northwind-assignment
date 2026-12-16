@@ -1,0 +1,32 @@
+{
+  "bundle_id": "NWG-D0BC",
+  "currency": "GBP",
+  "group_revenue": 28301607.81,
+  "group_profit": 2814702.81,
+  "profit_owners": 2744660.38,
+  "profit_nci": 70042.43,
+  "nci_closing": 1334335.55,
+  "goodwill_closing": 1375815.07,
+  "translation_reserve_movement": 43881.36,
+  "total_assets": 28596245.74,
+  "total_equity": 18389975.22,
+  "intercompany_difference": {
+    "total": 20066.42,
+    "causes": {
+      "invoice_in_transit": 8108.54,
+      "uk_payable_not_retranslated_at_closing": 11957.88
+    },
+    "explanation": "US receivable USD 640,000 = GBP 510,774.14 at closing; UK payable as booked GBP 490,707.72. Difference resolved by (1) INV-US-2291 USD 10,160 recorded by US on 31 Dec but not by UK, booked by UK at closing (policy 5), and (2) the UK's USD 629,840 payable held at historical rates, retranslated at closing (policy 3).",
+    "income_expense_fx_to_7300": 1966.21,
+    "income_expense_note": "On eliminating management fees, US income at the FY average rate exceeds UK expense at booked rates by this amount; credited to 7300 (policy 5). Not part of the balance difference above."
+  },
+  "sgd_bank_gbp": null,
+  "journals": {
+    "posted": 13,
+    "rejected": 2,
+    "held": 5
+  },
+  "reasons": {
+    "sgd_bank_gbp": "fx_rates.csv has no GBP/SGD closing rate (only opening and FY average) and no SGD rate against any other currency to derive one (policy 2). Policy 3 requires the closing rate. Not estimated. The UK ledger carries GBP 23,010.00 (implied rate 1.7384, matching no given rate); total_assets and total_equity include the balance at that ledger amount; see issues.json."
+  }
+}

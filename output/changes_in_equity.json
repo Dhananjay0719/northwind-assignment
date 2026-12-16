@@ -1,0 +1,70 @@
+{
+  "entity": "Northwind Group",
+  "period": "Year ended 31 December 2024",
+  "currency": "GBP",
+  "columns": [
+    "share_capital",
+    "retained_earnings",
+    "translation_reserve",
+    "owners_total",
+    "non_controlling_interest",
+    "total_equity"
+  ],
+  "rows": [
+    {
+      "line": "Balance at 1 January 2024",
+      "share_capital": 1250000.0,
+      "retained_earnings": 12604747.93,
+      "translation_reserve": 412350.0,
+      "owners_total": 14267097.93,
+      "non_controlling_interest": 0.0,
+      "total_equity": 14267097.93
+    },
+    {
+      "line": "Profit for the year",
+      "share_capital": 0.0,
+      "retained_earnings": 2744660.38,
+      "translation_reserve": 0.0,
+      "owners_total": 2744660.38,
+      "non_controlling_interest": 70042.43,
+      "total_equity": 2814702.81
+    },
+    {
+      "line": "Exchange differences on translation",
+      "share_capital": 0.0,
+      "retained_earnings": 0.0,
+      "translation_reserve": 43881.36,
+      "owners_total": 43881.36,
+      "non_controlling_interest": -21665.17,
+      "total_equity": 22216.19
+    },
+    {
+      "line": "Acquisition of Northwind India (NCI at proportionate share of net assets)",
+      "share_capital": 0.0,
+      "retained_earnings": 0.0,
+      "translation_reserve": 0.0,
+      "owners_total": 0.0,
+      "non_controlling_interest": 1285958.29,
+      "total_equity": 1285958.29
+    },
+    {
+      "line": "Balance at 31 December 2024",
+      "share_capital": 1250000.0,
+      "retained_earnings": 15349408.31,
+      "translation_reserve": 456231.36,
+      "owners_total": 17055639.67,
+      "non_controlling_interest": 1334335.55,
+      "total_equity": 18389975.22
+    }
+  ],
+  "unexplained_movement": {
+    "share_capital": 0.0,
+    "retained_earnings": -0.0,
+    "translation_reserve": 0.0,
+    "non_controlling_interest": 0.0
+  },
+  "notes": [
+    "Opening balances from prior_year_group.csv.",
+    "Retained earnings include a sub-penny rounding line because prior_year_group.csv is stated to 2 decimal places (see eliminations.csv ELIM-EQ-1)."
+  ]
+}

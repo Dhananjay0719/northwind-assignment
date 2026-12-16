@@ -1,0 +1,81 @@
+{
+  "entity": "Northwind Group",
+  "period": "Year ended 31 December 2024",
+  "currency": "GBP",
+  "sign_convention": "income positive, expenses negative",
+  "lines": [
+    {
+      "account": "4100",
+      "name": "Revenue",
+      "amount": 28301607.81
+    },
+    {
+      "account": "4200",
+      "name": "Intercompany management fee income",
+      "amount": 0.0
+    },
+    {
+      "account": "5100",
+      "name": "Cost of sales",
+      "amount": -15216592.61
+    },
+    {
+      "account": "6100",
+      "name": "Staff costs",
+      "amount": -5377709.98
+    },
+    {
+      "account": "6200",
+      "name": "Rent and occupancy",
+      "amount": -789466.86
+    },
+    {
+      "account": "6300",
+      "name": "Intercompany management fees",
+      "amount": 0.0
+    },
+    {
+      "account": "6400",
+      "name": "Depreciation",
+      "amount": -989160.73
+    },
+    {
+      "account": "6500",
+      "name": "Other operating expenses",
+      "amount": -1776713.25
+    },
+    {
+      "account": "7100",
+      "name": "Finance costs",
+      "amount": -275531.78
+    },
+    {
+      "account": "7300",
+      "name": "Foreign exchange gains and losses",
+      "amount": -9991.67
+    },
+    {
+      "account": "8100",
+      "name": "Income tax expense",
+      "amount": -1051738.12
+    }
+  ],
+  "profit_for_the_year": 2814702.81,
+  "profit_attributable_to": {
+    "owners_of_the_parent": 2744660.38,
+    "non_controlling_interest": 70042.43
+  },
+  "other_comprehensive_income": {
+    "exchange_differences_on_translation": 22216.19,
+    "attributable_to": {
+      "owners_of_the_parent": 43881.36,
+      "non_controlling_interest": -21665.17
+    }
+  },
+  "total_comprehensive_income": 2836919.01,
+  "notes": [
+    "Intercompany management fees (4200, 6300) are eliminated in full (policy 5).",
+    "Northwind India is included from 1 July 2024 at the H2 average rate.",
+    "See consolidated_tb.csv for the source rows of every line."
+  ]
+}
