@@ -130,6 +130,49 @@ class TestBrokenInputs(unittest.TestCase):
         self.assertIsNone(cf["group_profit"]["value"])
 
 
+class TestAcquisitionInputs(unittest.TestCase):
+    """Scenario S6: the acquisition note and the parent's books must agree."""
+
+    def _run(self, note_from, note_to, us_edit=None):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / "data"
+            shutil.copytree(ROOT / "data", data)
+            note = data / "acquisition_note.md"
+            note.write_text(note.read_text().replace(note_from, note_to))
+            if us_edit:
+                tb = data / "tb_us.csv"
+                tb.write_text(us_edit(tb.read_text()), newline="")
+            return consolidate(data=data)
+
+    def test_consideration_disagreeing_with_recorded_investment_halts(self):
+        code, cf, issues, _ = self._run("INR 690,000,000", "INR 700,000,000")
+        self.assertEqual(code, 2)
+        msg = issues["issues"][-1]["description"]
+        self.assertIn("does not agree with the consideration", msg)
+        self.assertIn("tb_us.csv:L10", msg)
+        self.assertIn("acquisition_note.md:L5", msg)
+        self.assertIsNone(cf["goodwill_closing"]["value"])
+
+    def test_independent_check_reads_the_note(self):
+        # Change the consideration in the note AND in the US books (investment up, cash down by the
+        # same USD amount, so the TB still balances). The run must pass, with the new goodwill:
+        # only possible if the independent check reads 700m from the note.
+        from decimal import Decimal, ROUND_HALF_UP
+        new_inv = (Decimal(700_000_000) / Decimal("83.39")).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        delta = new_inv - Decimal("8274373.43")
+        new_cash = Decimal("4875000.00") - delta
+
+        def us_edit(text):
+            text = text.replace("8274373.43,0.00", f"{new_inv},0.00")
+            return text.replace("4875000.00,0.00", f"{new_cash},0.00")
+        code, cf, _issues, report = self._run("INR 690,000,000", "INR 700,000,000", us_edit)
+        self.assertEqual(code, 0)
+        self.assertTrue(report["passed"])
+        closing = Decimal("1.2530") * Decimal("85.62")
+        expected = (Decimal(700_000_000) - Decimal("0.8") * Decimal(678_000_000)) / closing
+        self.assertEqual(cf["goodwill_closing"], float(expected.quantize(Decimal("0.01"), ROUND_HALF_UP)))
+
+
 class TestFailClosed(unittest.TestCase):
     def test_failed_check_writes_no_statements_and_removes_stale_ones(self):
         from decimal import Decimal

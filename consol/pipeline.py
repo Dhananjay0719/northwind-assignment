@@ -48,6 +48,7 @@ TRANSLATION = {
 MAP_FILES = {"UK": "map_uk.csv", "IN": "map_in.csv"}   # US books use group codes
 SUBLEDGER_ACCOUNTS = {"Accounts receivable (trade)": "1200", "Accounts payable (trade)": "2100"}
 TOL = Decimal("0.000001")
+PENNY = Decimal("0.01")
 
 
 @dataclass
@@ -553,9 +554,25 @@ class Consolidation:
              list(p_spot.sources + p_close.sources),
              "reverse the translation difference on the eliminated investment in India"),
         ]
-        # The parent booked the INR consideration in USD at the spot rate, rounded to cents. The
-        # difference between that and INR consideration at the GBP/INR spot rate is shown, not hidden.
+        # The parent booked the INR consideration in USD at the spot rate. Its record must agree with
+        # the note to the cent; anything more is a conflict between two inputs, not rounding.
+        usd_inr_spot = self.rates.get(parent.currency, sub.currency, "spot")
+        consideration_usd = acq.consideration / usd_inr_spot.value
+        if abs(inv_fc - consideration_usd) > PENNY:
+            inv_rows = [l.sources[0] for l in self.lines[parent.id] if l.account == inv_acct]
+            raise PipelineHalt(
+                f"The investment in {sub.name} recorded by {parent.id} ({', '.join(inv_rows)}: "
+                f"{parent.currency} {inv_fc:,.2f}) does not agree with the consideration in "
+                f"{acq.sources['consideration']} ({sub.currency} {acq.consideration:,.0f} at the "
+                f"{usd_inr_spot.rate_type} rate {usd_inr_spot.value} = {parent.currency} {consideration_usd:,.2f}; "
+                f"difference {parent.currency} {inv_fc - consideration_usd:,.2f}). Goodwill cannot be measured "
+                f"until one of them is corrected.")
+        # What is left is the cent rounding of that USD record. It is shown, not hidden, and may never
+        # be more than a penny: nothing else can reach the translation reserve through this line.
         rounding = inv_fc / p_spot.value - acq.consideration / spot.value
+        if abs(rounding) > PENNY:
+            raise PipelineHalt(f"ELIM-ACQ-1 rounding line would be GBP {rounding:,.4f}; more than a penny "
+                               "cannot be rounding")
         lines.append((parent.id, "3300", rounding, inv_src + [acq.sources["consideration"]],
                       "rounding in the parent's USD record of the INR consideration"))
         self._elim("ELIM-ACQ-1", "Acquisition of Northwind India: investment, pre-acquisition equity, "

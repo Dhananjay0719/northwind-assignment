@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -40,6 +41,16 @@ def _csv(path: Path) -> list[dict]:
 def _rates(data: Path) -> dict[tuple[str, str, str], Decimal]:
     return {(r["base_currency"], r["quote_currency"], r["rate_type"]): D(r["rate"])
             for r in _csv(data / "fx_rates.csv")}
+
+
+def _acquisition_terms(path: Path) -> tuple[Decimal, Decimal, Decimal]:
+    """Consideration (INR), interest acquired (fraction) and net assets at completion (INR).
+    Read independently of consol/entities.py, so a parsing error there cannot hide here."""
+    text = path.read_text(encoding="utf-8")
+    num = lambda pattern: D(re.search(pattern, text, re.MULTILINE).group(1).replace(",", ""))
+    return (num(r"Consideration:\*\*\s*INR\s*([\d,]+)"),
+            num(r"Interest acquired:\*\*\s*([\d.]+)%") / 100,
+            num(r"Net assets at completion\*\*\s*\|\s*\*\*([\d,]+)"))
 
 
 def recompute(data: Path, posted_ids: set[str], maps: dict[str, dict[str, str]]) -> dict[str, Decimal]:
@@ -113,8 +124,8 @@ def recompute(data: Path, posted_ids: set[str], maps: dict[str, dict[str, str]])
     tb_in = {r["ledger_code"]: sgn(r) for r in _csv(data / "tb_in.csv")}
     in_liab = -(tsum(tb_in, "IN", is_liab) + jsum("IN", is_liab))
 
-    # ---- acquisition (acquisition_note.md, as stated)
-    consideration, interest, net_assets = D(690_000_000), D("0.8"), D(678_000_000)
+    # ---- acquisition terms, read from acquisition_note.md here with its own patterns
+    consideration, interest, net_assets = _acquisition_terms(data / "acquisition_note.md")
     goodwill_inr = consideration - interest * net_assets
     nci_share = 1 - interest
 
